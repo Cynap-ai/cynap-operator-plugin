@@ -40,14 +40,14 @@ other new entities; an existing entity only gains nullable fields, required
 booleans and annotations, and its enum values and pipeline stages are frozen.
 Do not reason from a shape list: the dry run (`workspace_validate`) is the
 authority, and its refusal names the exact delta.
-Treat a `schema_change_not_admitted` result as a git PR plus owner migration
-decision; do not reshape the change to evade the refusal.
-
-To reclaim a schema file from operator provenance for git, add a reviewed
-`reclaims.json` entry in the customer's org workspace through a git PR. `provenance`
-requires identical bytes; `content` requires the live ETag and an admissible
-change or a ticket naming the destructive migration runbook. Reclaims are
-git-only and cannot be submitted through `workspace_commit`.
+On `schema_change_not_admitted`, read `schema_deltas` and `route`. An
+`operator_fix_schema` refusal names an invalid declaration (for example, an
+explicit `stage` field alongside a pipeline, which already supplies `stage`).
+Correct that declaration in the operator workspace and validate the intended
+schema again. A `platform_review` refusal means this entrance cannot apply the
+requested migration. Keep the rejected change out of the accepted chain and
+escalate it to the platform and Owner for a reviewed migration decision. Neither
+route authorizes editing a customer's org source in Git.
 
 The `entities[]` array, each entry an `EntitySchema`:
 
@@ -185,8 +185,10 @@ stored.
    on the proposed edit. Resolve every admission finding before committing.
 2. Choose `type` (a stable machine key — this becomes the entity type name
    everywhere) and `display_name` (human-facing).
-3. Write `fields[]` with an admitted `field_type`; new enum fields are not
-   operator-admitted.
+3. Write `fields[]` with an admitted `field_type`. A new entity may include enum
+   fields; adding an enum field to an existing entity is not admitted. Do not
+   declare `stage` in `fields[]` when the entity has a pipeline: the pipeline
+   supplies that column.
 4. Sanitize any free-text `description` at the authoring step: `;`→`,`,
    `--`→`—`, `/*`→`/ *`. Never leave these characters for the validator.
 5. Scan every description for a BLOCKED keyword (DROP/ALTER/CREATE/
