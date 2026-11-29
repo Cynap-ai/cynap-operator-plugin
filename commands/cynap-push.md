@@ -93,8 +93,17 @@ is refused `baseline_not_needed`.
 The server assembles the commit in the background. The command waits a bounded time for the outcome;
 past it, it prints `/cynap-status --baseline <request-id>` to read the outcome instead of re-sending. On
 acceptance it prints the commit SHA, the file count, the drift against the published head, any action
-configs that keep the Org fenced, and the portal review-pane link. The Owner approves the baseline there;
-`/cynap-activate` cannot.
+configs that keep the Org fenced, and the portal Changes page link (an activation-grant URL when the
+server sends one). The Owner approves the baseline on the Changes page; `/cynap-activate` cannot.
+
+Two outcomes are not success:
+
+- `baseline_discarded` (state `refused`): the baseline commit was discarded before it was activated, by
+  `/cynap-discard` or by a later discard of an earlier commit. Follow the block's `next_action`: it says
+  "run /cynap-push --baseline again" only when a retry can succeed, and otherwise names what is in the way
+  (pending commits, a freeze or claim, an App overlay, or a checkpoint that already exists).
+- `unproven`: the server cannot show the baseline commit activated or still pending. The command stops
+  and prints `/cynap-status --baseline <request-id>`; do not re-send. Report it to Cynap if it persists.
 
 A baseline is a bootstrap, never a drift repair. When `next_action.kind` is `baseline_required`, the
 repair is `/cynap-activate <sha> --reconcile`, not `--baseline`. Against a server that predates the

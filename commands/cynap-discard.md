@@ -25,6 +25,10 @@ check the range first with `--dry-run`.
 3. Calls `workspace_discard_commit` once with the commit and your `--reason`, then prints what
    was removed and the new accepted tip.
 
+If the range holds the Org's accepted baseline commit, the discard also retires that baseline request:
+`workspace_status` then reads it `refused` with `baseline_discarded`, and its `next_action` says whether
+`/cynap-push --baseline` can be run again.
+
 After a discard, run `/cynap-pull` before editing so your local base is the accepted tip again.
 To keep any change from a discarded commit, push it again as a new commit.
 

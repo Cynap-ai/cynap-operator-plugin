@@ -35,7 +35,7 @@ function fakeFetch(handlers, calls) {
 }
 
 const accepted = {
-  baseline: { state: 'accepted', commit_sha: COMMIT, snapshot_digest: 'e'.repeat(64), next_action: 'The Org Owner approves the baseline in the portal review pane (Settings, Operators, Pending changes).' },
+  baseline: { state: 'accepted', commit_sha: COMMIT, snapshot_digest: 'e'.repeat(64), next_action: 'The Org Owner approves the baseline on the portal Changes page.' },
 };
 const readBack = {
   next_action: { kind: 'owner_approval_required', portal_path: '/cynap-e2e/settings/operators' },
@@ -76,7 +76,7 @@ test('push --baseline sends only the intent and the pulled tip, then prints coun
     assert.deepEqual(result.counts, { files: 3, head_lacks: 1, head_only: 0, bytes_differ: 2, action_configs_failing: 1 });
     const printed = formatBaselineResult(result, 'https://app.cynap.ai');
     assert.match(printed, new RegExp(`baseline committed ${COMMIT}`));
-    assert.match(printed, /approve: https:\/\/app\.cynap\.ai\/cynap-e2e\/settings\/operators/);
+    assert.match(printed, /approve on the portal Changes page: https:\/\/app\.cynap\.ai\/cynap-e2e\/settings\/operators/);
     assert.match(printed, /first checkpoint only; drift is repaired with \/cynap-activate --reconcile/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -134,4 +134,66 @@ test('a refused assembly names its code, path and the next step', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// An unproven baseline and an accepted block with no commit are terminal non-success.
+for (const [label, block, reason] of [
+  ['unproven', { state: 'unproven', commit_sha: COMMIT, retryable: false, next_action: null }, 'baseline_unproven'],
+  ['accepted without a sha', { state: 'accepted', commit_sha: null, next_action: null }, 'baseline_commit_missing'],
+]) {
+  test(`${label} stops with the readback command and never reads the commit`, async () => {
+    const dir = workspace();
+    const sent = [];
+    try {
+      const result = await pushBaseline({
+        dir, org: 'cynap-e2e',
+        call: async (name) => {
+          sent.push(name);
+          return name === 'workspace_commit' ? { ok: true, baseline_request_id: REQUEST } : { baseline: block };
+        },
+        sleepImpl: async () => { throw new Error('a terminal outcome must not poll again'); },
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, reason);
+      assert.equal(result.readback, `/cynap-status --baseline ${REQUEST}`);
+      assert.match(result.message, /\/cynap-status --baseline/);
+      assert.deepEqual(sent, ['workspace_commit', 'workspace_status']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('a discarded baseline is a refusal carrying the server next action', async () => {
+  const dir = workspace();
+  try {
+    const result = await pushBaseline({
+      dir, org: 'cynap-e2e',
+      call: async (name) => (name === 'workspace_commit'
+        ? { ok: true, baseline_request_id: REQUEST }
+        : { baseline: { state: 'refused', code: 'baseline_discarded', next_action: 'Run /cynap-push --baseline again.' } }),
+      sleepImpl: async () => {},
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'baseline_discarded');
+    assert.match(result.message, /Run \/cynap-push --baseline again/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the approval line names the Changes page and prefers an activation-grant URL', () => {
+  const base = { commitSha: COMMIT, snapshotDigest: 'e'.repeat(64), counts: null, nextAction: null };
+  assert.match(formatBaselineResult({ ...base, portalPath: '/cynap-e2e/changes', approvalUrl: 'https://app.cynap.ai/grant/abc' }, 'https://app.cynap.ai'),
+    /approve on the portal Changes page: https:\/\/app\.cynap\.ai\/grant\/abc\n/);
+  assert.match(formatBaselineResult({ ...base, portalPath: '/cynap-e2e/changes', approvalUrl: null }, 'https://app.cynap.ai'),
+    /approve on the portal Changes page: https:\/\/app\.cynap\.ai\/cynap-e2e\/changes\n/);
+  assert.match(formatBaselineResult({ ...base, portalPath: null, approvalUrl: null }, null), /approve on the portal Changes page\n/);
+});
+
+test('the command guides document baseline_discarded, unproven and the discard retire', () => {
+  const push = readFileSync(join(HERE, '..', 'commands', 'cynap-push.md'), 'utf8');
+  for (const term of ['baseline_discarded', 'unproven', 'Changes page']) assert.ok(push.includes(term), term);
+  const discard = readFileSync(join(HERE, '..', 'commands', 'cynap-discard.md'), 'utf8');
+  assert.match(discard, /retires that baseline request/);
 });
