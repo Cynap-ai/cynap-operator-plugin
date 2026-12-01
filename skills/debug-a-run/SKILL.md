@@ -198,3 +198,5 @@ started yet. That read is pending: until it ships, treat "no run row exists" as
 
 - Do not call `automation_runs_list` for this. Use the diagnosis path above.
 - Do not retry a run whose actor is the Owner or Cynap.
+
+For `capability_not_granted`, check the Org grant revision through the founder channel and request the grant while preserving the approved browser intent. For `provider_bound_invalid` or `provider_not_declared`, compare the pinned declaration, effective signed bound and exact provider requested. Use redacted receipts and omit tokens and grant reasons.

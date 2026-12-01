@@ -437,3 +437,5 @@ declares `effect: { automation, key }`: the child automation whose green run pro
 - `role_templates[]` (`key`, `label`, `actions`, optional `suggested_autonomy`) name this automation's own actions.
 - `trigger_data.caller` is written by the platform on every action run. Never read an identity from input and never
   write `caller` yourself.
+
+A browser declaration requires the founder grant for the Org at every activation, preview and run. On `capability_not_granted`, request that grant and preserve the Owner-approved browser intent. Declare only the sessions the handler needs, up to eight providers.

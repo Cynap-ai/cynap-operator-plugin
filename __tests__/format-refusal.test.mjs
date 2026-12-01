@@ -140,6 +140,21 @@ test('a diff_unavailable baseline prints that it succeeded, never that it failed
   assert.doesNotMatch(text, /failed too/);
 });
 
+test('grant refusals explain the retry policy without attributing failure to the handler', () => {
+  for (const [failureCode, remedy] of [
+    ['capability_not_granted', /Retry after the founder grants the capability/],
+    ['run_trust_unreadable', /Retry the preview/],
+  ]) {
+    const text = formatPreviewFailure(operatorEffectOutput({
+      status: 'fail', failureCode, baselineOutcome: 'succeeded', operatorText: 'private detail',
+    }));
+    assert.ok(text.startsWith(`${failureCode}: `));
+    assert.match(text, /The handler was not run/);
+    assert.match(text, remedy);
+    assert.doesNotMatch(text, /look at what your commit changed|private detail/);
+  }
+});
+
 test('a handler_runtime_error verdict prints the failure location and the baseline result', () => {
   const text = formatPreviewFailure(operatorEffectOutput({ status: 'fail', failureCode: 'handler_runtime_error',
     failureLocation: { errorName: 'TypeError', site: 'handler.js:4:9' }, baselineOutcome: 'succeeded' }));

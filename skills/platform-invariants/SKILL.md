@@ -216,3 +216,5 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
    `author-a-schema-change`).
 6. Does this task make an AI call? Read `configure-customer-ai`, explain its
    billing choices, and keep payer/provider authority out of customer config.
+
+Run trust checks the founder-owned browser grant for legacy and locked Orgs before activation, preview and run. The signed run token restricts browser session and credential routes to the exact custom providers in its pinned session declarations. Built-in sessions arrive through dispatch.
