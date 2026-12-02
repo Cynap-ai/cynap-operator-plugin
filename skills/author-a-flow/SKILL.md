@@ -25,6 +25,13 @@ communication/flows/{flow-id}/bots.json   (optional — channel binding)
 
 You are authoring the config only — never the runner code.
 
+**Bot slug — match the Owner's exactly.** A Roam or Telegram bot routes only when its `bots.json`
+entry `{channel, slug}` and the key the Owner connected carry the same slug. The Owner sees it in
+the portal under Integrations → Roam Bot (or Telegram Bot) → Manage, in monospace under each bot's
+name, and types it in the "Bot slug" field when adding a bot. Either side may come first: a key
+connected for a slug `bots.json` does not declare yet is saved with a warning, and the bot starts
+answering once you declare that exact slug and activate. Lowercase letters, digits, `-` and `_` only.
+
 ## The schema (quote verbatim, do not paraphrase)
 
 `flowConfigSchema`, the shape the platform validates:
