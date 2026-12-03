@@ -21,7 +21,7 @@ export const DEFAULT_MAX_MINUTES = 60;
 export const HARD_MAX_MINUTES = 360;
 /** The numeric fields a handler's result may carry to say "this many rows are left for another run". */
 export const DEFAULT_DRAIN_KEYS = Object.freeze(['remaining']);
-/** Exit codes: 0 finished (drained when asked), 1 run failed or a call was refused, 3 a cap or no-progress stop. */
+/** Exit codes: 0 finished (drained when asked), 1 run failed or a call was refused, 3 drain incomplete. */
 export const EXIT_FAILED = 1;
 export const EXIT_NOT_DRAINED = 3;
 
@@ -95,11 +95,42 @@ export function summarizeRun(bundle, drainKey = null) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pollDelayMs = (poll) => Math.min(3000 + poll * 2000, 15_000);
+const SUMMARY_GRACE_MS = 15_000;
+const SUMMARY_POLL_MS = 3000;
 
 async function callTool(call, name, args) {
   const result = await call(name, args);
   if (result?.ok === false) throw Object.assign(new Error(`${name} refused: ${result.code ?? 'error'}${result.message ? ` — ${result.message}` : ''}`), { code: result.code ?? 'tool_refused' });
   return result;
+}
+
+async function waitForRun({ args, call, wait, now, runId, deadline }) {
+  let pendingSummary = null;
+  let stopAt = deadline;
+  for (let poll = 0; now() < stopAt; poll += 1) {
+    const delay = pendingSummary ? SUMMARY_POLL_MS : pollDelayMs(poll);
+    await wait(Math.min(delay, stopAt - now()));
+    if (now() >= stopAt) break;
+    let bundle;
+    try {
+      bundle = await callTool(call, 'run_evidence_get', { logId: runId });
+    } catch (error) {
+      // The run row can lag the dispatch by a moment; any other refusal is real.
+      if (error?.code === 'run_not_found' && poll < 5) continue;
+      throw error;
+    }
+    if (now() >= stopAt) break;
+    const summary = summarizeRun(bundle, args.drainKey);
+    if (!summary.terminal || !RUN_STATUS_TERMINAL.has(summary.status)) continue;
+
+    // The backend can return a terminal row before it writes summary.json.
+    const needsCount = args.untilDrained && (summary.ok || summary.status === 'degraded');
+    if (!needsCount || bundle.summary !== null) return { summary };
+    if (!pendingSummary) stopAt = Math.min(deadline, now() + SUMMARY_GRACE_MS);
+    pendingSummary = summary;
+  }
+  if (now() >= deadline) return { outcome: 'wall_cap' };
+  return { outcome: 'summary_timeout', summary: pendingSummary };
 }
 
 /**
@@ -120,28 +151,19 @@ export async function runAutomation({ args, call, wait = sleep, now = Date.now, 
       log(`run ${runId} dispatched`);
       return { outcome: 'dispatched', iterations: [{ n, runId, status: 'dispatched' }] };
     }
-    let summary = null;
-    for (let poll = 0; ; poll += 1) {
-      if (now() >= deadline) {
-        iterations.push({ n, runId, status: 'wait_timeout' });
-        log(`iteration ${n}: run ${runId} still running when the ${args.maxMinutes}-minute wall cap was reached`);
-        return { outcome: 'wall_cap', iterations, runId };
-      }
-      await wait(pollDelayMs(poll));
-      let bundle;
-      try {
-        bundle = await callTool(call, 'run_evidence_get', { logId: runId });
-      } catch (error) {
-        // The run row can lag the dispatch by a moment; any other refusal is real.
-        if (error?.code === 'run_not_found' && poll < 5) continue;
-        throw error;
-      }
-      summary = summarizeRun(bundle, args.drainKey);
-      if (summary.terminal && RUN_STATUS_TERMINAL.has(summary.status)) break;
+    const { summary, outcome } = await waitForRun({ args, call, wait, now, runId, deadline });
+    if (outcome === 'wall_cap') {
+      iterations.push({ n, runId, status: 'wait_timeout' });
+      log(`iteration ${n}: stopped waiting for run ${runId} at the ${args.maxMinutes}-minute wall cap`);
+      return { outcome, iterations, runId };
     }
     const record = { n, runId, status: summary.status, deferred: summary.deferred?.count ?? null,
       deferredKey: summary.deferred?.key ?? null, error: summary.error, errorClass: summary.errorClass, executionMs: summary.executionMs };
     iterations.push(record);
+    if (outcome === 'summary_timeout') {
+      log(`iteration ${n}: run ${runId} reached ${summary.status}, but its summary did not appear within ${SUMMARY_GRACE_MS / 1000} seconds`);
+      return { outcome, iterations, runId };
+    }
     log(`iteration ${n}/${args.untilDrained ? args.maxIterations : 1}: run ${runId} ${summary.status}` +
       `${record.deferred === null ? ', no deferred count in the result' : `, ${record.deferred} deferred (${record.deferredKey})`}` +
       `${summary.error ? `, error ${summary.error}` : ''}`);
@@ -167,12 +189,13 @@ const OUTCOME_TEXT = Object.freeze({
   wall_cap: 'stopped at the wall-time cap; the run may still be going',
   iteration_cap: 'stopped at the iteration cap; rows are still deferred',
   no_progress: 'stopped: two re-triggers in a row did not shrink the deferred count',
+  summary_timeout: 'stopped: the terminal run summary did not appear before the grace period expired',
   no_deferred_count: 'finished, but the result carries no valid top-level remaining count to drain',
 });
 
 export function exitCodeFor(outcome) {
   if (outcome === 'failed') return EXIT_FAILED;
-  if (['wall_cap', 'iteration_cap', 'no_progress', 'no_deferred_count'].includes(outcome)) return EXIT_NOT_DRAINED;
+  if (['wall_cap', 'iteration_cap', 'no_progress', 'summary_timeout', 'no_deferred_count'].includes(outcome)) return EXIT_NOT_DRAINED;
   return 0;
 }
 

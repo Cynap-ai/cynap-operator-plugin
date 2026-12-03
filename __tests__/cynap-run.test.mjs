@@ -169,6 +169,46 @@ test('the wall-time cap stops a run that never finishes', async () => {
   assert.equal(result.iterations[0].status, 'wait_timeout');
 });
 
+test('a terminal row with a pending summary can still report backlog and continue the drain', async () => {
+  const { call, calls } = fakePlatform([
+    [bundle('success'), bundle('success', { remaining: 4 })],
+    [bundle('degraded'), bundle('degraded', { remaining: 0 })],
+  ]);
+  const { now, wait } = clock();
+  const result = await runAutomation({ args: args(), call, now, wait });
+  assert.equal(result.outcome, 'drained');
+  assert.deepEqual(result.iterations.map(({ deferred }) => deferred), [4, 0]);
+  assert.deepEqual(calls.filter(({ name }) => name === 'run_evidence_get').map(({ args }) => args.logId),
+    ['run-1', 'run-1', 'run-2', 'run-2']);
+});
+
+test('a terminal drain run whose summary stays missing stops after a short grace', async () => {
+  const { call, calls } = fakePlatform([[bundle('success')]]);
+  const { now, wait } = clock();
+  const lines = [];
+  const result = await runAutomation({ args: args(), call, now, wait, log: (line) => lines.push(line) });
+  assert.equal(result.outcome, 'summary_timeout');
+  assert.equal(exitCodeFor(result.outcome), EXIT_NOT_DRAINED);
+  assert.equal(result.iterations[0].status, 'success');
+  assert.ok(now() < 30_000);
+  assert.ok(calls.filter(({ name }) => name === 'run_evidence_get').length > 1);
+  assert.equal(calls.filter(({ name }) => name === 'automation_run_trigger').length, 1);
+  assert.match(lines.at(-1), /summary.*did not appear/);
+});
+
+test('the wall-time cap takes precedence over the summary grace', async () => {
+  const { call, calls } = fakePlatform([[bundle('success'), bundle('success', { remaining: 0 })]]);
+  const { now, wait } = clock();
+  const slowFirstRead = async (name, args) => {
+    if (name === 'run_evidence_get' && calls.length === 1) await wait(55_000);
+    return call(name, args);
+  };
+  const result = await runAutomation({ args: args({ maxMinutes: 1 }), call: slowFirstRead, now, wait });
+  assert.equal(result.outcome, 'wall_cap');
+  assert.equal(now(), 60_000);
+  assert.equal(calls.filter(({ name }) => name === 'run_evidence_get').length, 1);
+});
+
 test('a failed run stops the loop with the error, and no further run is triggered', async () => {
   const { call, calls } = fakePlatform([
     [bundle('success', { remaining: 9 })],
