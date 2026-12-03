@@ -18,6 +18,8 @@ test('customer AI guidance pins the funding, provider, and authorization boundar
     'intent only',
     'Customer AI paragraph in base context part 5',
     'customer_ai_readiness_get',
+    'customer_ai_models',
+    'before choosing any model id',
     '/cynap-test --real-ai',
     '/cynap-dev-ai',
     'authenticated human',

@@ -233,10 +233,11 @@ test('push: a successful commit updates state and reports the chain position, wi
     writeStateAtomic(dir, { org: 'cynap-e2e', base: 'b'.repeat(64), files: {} });
     const fetchImpl = fakeFetch({
       ...noChecksOnLive(),
-      workspace_validate: () => ({ ok: true, status: 'passed' }),
+      workspace_validate: () => ({ ok: true, status: 'passed', price_catalog_revision: 'c'.repeat(64) }),
       workspace_commit: (args) => {
         assert.equal(args.expected_head_sha, 'b'.repeat(64));
         assert.equal(args.message, 'edit');
+        assert.equal(args.expected_price_catalog_revision, 'c'.repeat(64));
         return { ok: true, commit: { commit_sha: NEW_SHA, parent_commit_sha: args.expected_head_sha, created_at: '2026-09-21T00:00:00Z' } };
       },
       workspace_get_commit: ({ sha }) => {

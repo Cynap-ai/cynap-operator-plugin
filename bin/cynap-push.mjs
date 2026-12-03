@@ -258,6 +258,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
   // Step 4: commit.
   onPhase('committing…');
   const committed = await call('workspace_commit', {
+    ...(validated.price_catalog_revision ? { expected_price_catalog_revision: validated.price_catalog_revision } : {}),
     changes,
     message: args.message,
     intent: args.intent,

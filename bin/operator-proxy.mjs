@@ -107,6 +107,7 @@ export const IDEMPOTENT_TOOL_NAMES = new Set([
   'runs_query',
   'journal_count',
   'customer_ai_readiness_get',
+  'customer_ai_models',
   'run_evidence_get',
   'release_evidence_get',
   'workspace_health',

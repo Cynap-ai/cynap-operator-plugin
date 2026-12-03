@@ -32,12 +32,19 @@ funding record, entitlements, and mandatory ceilings.
 
 An org whose handlers call `ctx.tools.llm` needs this file. Without it, BYOK calls run
 with no `allowedModels` check or org call limits, and native calls are refused.
-Readiness reports `config.file.present: false` and `/cynap-push` warns. Start from:
+Readiness reports `config.file.present: false` and `/cynap-push` warns.
+
+**Call `customer_ai_models` before choosing any model id.** It lists priced ids, newest first,
+with USD per-million rates and price eligibility. A `native+byok` price applies to either funding
+mode. A `byok` price applies only on the org's OpenRouter key. Narrow a truncated search with
+`provider` or `query`. Use `customer_ai_readiness_get` to check whether the org's route can run
+the model. Push findings for `model_unpriced` suggest priced alternatives.
+Start from this shape, with the ids you chose:
 
 ```json
 {
   "version": 1,
-  "allowedModels": ["google/gemini-2.5-flash"],
+  "allowedModels": ["<an id from customer_ai_models>"],
   "maxOutputTokens": 1200,
   "maxCallsPerRun": 10,
   "maxCallsPerPeriod": 2000
