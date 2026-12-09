@@ -188,6 +188,18 @@ A redirect to a host outside the list is refused the same way, on the redirect's
 yours to fix: flows and `deterministic` automations still run. Tell the Owner code is paused on a
 platform check and report a `red` or `unreadable` that lasts more than an hour to Cynap.
 
+### Superchat request limit
+
+Superchat calls are limited to 1,000 requests per Org per 5-minute window. A refused request was **not
+sent**; the run's earlier requests may have been.
+
+| Code | Who acts | What to do next |
+|---|---|---|
+| `SUPERCHAT_REQUEST_LIMIT`, `egress_request_limited` | you | The window is full. Retry the refused call after `retryAfterSeconds`, never in a tight loop. Spread a large sync over several windows. Do not re-run the whole run: that repeats every request it already sent. |
+| `SUPERCHAT_REQUEST_LIMIT_UNAVAILABLE`, `egress_request_limit_unavailable` | Cynap | The limit's store could not answer, so the call was refused. Retry after 30 s; report it to Cynap if it lasts more than a few minutes. |
+| `SUPERCHAT_REQUEST_ORG_INVALID`, `egress_request_org_invalid` | Cynap | The run carried no valid Org. Do not retry; report it to Cynap. |
+| `SUPERCHAT_HTTP_STEP_REFUSED` | you | A `deterministic` http step may not call the Superchat API. Use the Superchat tool step instead. |
+
 ## 5. Queued work, read separately
 
 Queued work is its own step. It reads the queue state of a run that has not
