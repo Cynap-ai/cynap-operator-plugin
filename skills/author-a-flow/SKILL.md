@@ -124,6 +124,20 @@ schema-parse rejection, not a silently-ignored key.
    effective value silently narrows. Don't assume your declared budget is
    what actually applies — it's an upper request, not a guarantee.
 
+8. **A bot with no member path must keep its entry flow inside the public
+   ceiling, or the push is refused** (`public_reach_exceeds_ceiling`). A bot has
+   no member path when it is a webchat or email bot (anonymous: a binding never
+   lifts those senders), or when it is `audience: "external"` with
+   `accept_unpaired: true` and `communication/sender-bindings.json` binds no
+   sender on its channel. A pairing does not count: it is not workspace content.
+   The public ceiling is `events_emit` and `conversation_request_handoff` as the
+   only tools, no `subagents`, no `fallback_dispatch`, and Context only under
+   `public/<flow-id>/`. The check runs on every `bots.json`, `flow.json` and
+   `sender-bindings.json` push, so widening the flow later, or removing a bot's
+   last binding, is refused too. A bot with bound senders may declare member
+   items: bound senders get them, and any sender who is not a member still runs
+   as `public` with the ceiling applied at run time.
+
 ## A minimal correct example
 
 `communication/flows/example-flow/flow.json`:

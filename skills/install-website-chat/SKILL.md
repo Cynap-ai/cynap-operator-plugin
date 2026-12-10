@@ -13,9 +13,11 @@ and no SQL to run.
 
 1. **The bot**, in `communication/bots.json`: `channel: "webchat"`, `conversation_mode: "native"`,
    `audience: "external"`, a `conversation_config_generation`, and an `entry_flow_id`.
-2. **The flow**, `communication/flows/<flow-id>/flow.json`. A public visitor is an anonymous guest, so a flow
-   bound to a webchat bot may declare only `events_emit` and `conversation_request_handoff` as `tools`. Anything
-   else is refused when you push. Keep the flow inert and tool-light until the customer has seen it work.
+2. **The flow**, `communication/flows/<flow-id>/flow.json`. A website visitor is always a `public` sender, so
+   the flow must stay inside the public ceiling: `tools` only `events_emit` and `conversation_request_handoff`,
+   no `subagents`, no `fallback_dispatch`, and every `context_preload` or `context_allowlist` path under
+   `public/<flow-id>/`. A push that breaks any of these is refused with `public_reach_exceeds_ceiling`, which
+   names what to remove. Keep the flow inert and tool-light until the customer has seen it work.
 3. **The binding file**, `communication/webchat/<bot-slug>.json` (the file name is the bot slug):
 
 ```json
