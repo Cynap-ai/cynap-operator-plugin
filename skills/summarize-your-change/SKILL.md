@@ -222,6 +222,8 @@ Owner approval and activation remain separate gates; inspect their callable cont
 and do not infer them from an Owner-Operator persona or a successful claim.
 To propose an accepted Request-bound commit, run `/cynap-propose <commit-sha> --request <number>`:
 it prepares the proof and proposes in one step.
+Installing an App template sends its App step this way too; the `install-an-app-template` skill
+owns that procedure.
 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator

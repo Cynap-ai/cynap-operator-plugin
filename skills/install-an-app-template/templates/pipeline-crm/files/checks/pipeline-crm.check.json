@@ -1,0 +1,52 @@
+{
+  "id": "pipeline-crm",
+  "description": "Pipeline CRM App. Names every shared file the install writes, so the activation coverage gate passes: one schema field per Pipeline entity, and the Pipeline record in solutions.json, portal/config.json and context/business-map-capabilities.json.",
+  "assertions": [
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "delivery_handoff",
+      "field": "summary",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "sales_commitment",
+      "field": "kind",
+      "type": "enum"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "sales_lead",
+      "field": "contact_name",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "sales_touchpoint",
+      "field": "lead_ref",
+      "type": "text"
+    },
+    {
+      "op": "json_path_count_at_least",
+      "file": "portal/config.json",
+      "path": "$..solutionRef",
+      "min": 1
+    },
+    {
+      "op": "json_path_count_at_least",
+      "file": "solutions.json",
+      "path": "$..owned_schemas",
+      "min": 1
+    },
+    {
+      "op": "json_path_count_at_least",
+      "file": "context/business-map-capabilities.json",
+      "path": "$..solution_id",
+      "min": 1
+    }
+  ]
+}

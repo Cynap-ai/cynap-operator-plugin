@@ -1,0 +1,15 @@
+{
+  "solution_id": "pipeline-crm",
+  "status": "active",
+  "owned_schemas": [
+    "delivery_handoff",
+    "sales_commitment",
+    "sales_lead",
+    "sales_touchpoint"
+  ],
+  "automations": [],
+  "flows": [],
+  "bots": [],
+  "context_docs": [],
+  "owned_files": []
+}

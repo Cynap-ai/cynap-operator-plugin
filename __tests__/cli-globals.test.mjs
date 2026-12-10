@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 
-import { applyGlobalFlags, helpText, ORG_ENV, splitGlobalFlags } from '../lib/cli-globals.mjs';
+import { applyGlobalFlags, COMMAND_DOC, helpText, ORG_ENV, splitGlobalFlags } from '../lib/cli-globals.mjs';
 import { resolveOrgSlug, resolveWorkspaceDir } from '../lib/workspace-sync.mjs';
 import { formatToolList, listTools, parseToolsArgs } from '../bin/cynap-tools.mjs';
 
@@ -66,7 +66,8 @@ test('every command bin answers --help with its command doc and exits 0', () => 
 test('every command bin has a command doc and every command doc a bin', () => {
   for (const doc of readdirSync(join(ROOT, 'commands'))) {
     const name = doc.replace(/\.md$/, '');
-    assert.ok(existsSync(join(ROOT, 'bin', `${name}.mjs`)) || existsSync(join(ROOT, 'bin', `${name}-runner.mjs`)), `${doc} has a bin`);
+    const mapped = Object.keys(COMMAND_DOC).some((bin) => COMMAND_DOC[bin] === name && existsSync(join(ROOT, 'bin', `${bin}.mjs`)));
+    assert.ok(mapped || existsSync(join(ROOT, 'bin', `${name}.mjs`)) || existsSync(join(ROOT, 'bin', `${name}-runner.mjs`)), `${doc} has a bin`);
   }
   assert.match(helpText(pathToFileURL(join(ROOT, 'bin', 'cynap-checks-runner.mjs')).href), /^cynap-checks-runner/);
 });

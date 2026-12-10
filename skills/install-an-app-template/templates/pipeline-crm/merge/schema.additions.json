@@ -1,0 +1,366 @@
+{
+  "entities": [
+    {
+      "type": "delivery_handoff",
+      "display_name": "Delivery Handoff",
+      "dedicated_table": "typed_delivery_handoff",
+      "description": "A delivery decision requested after a won sales lead.",
+      "fields": [
+        {
+          "name": "summary",
+          "field_type": "text",
+          "required": true,
+          "searchable": true
+        },
+        {
+          "name": "reference",
+          "field_type": "text",
+          "required": false
+        },
+        {
+          "name": "status",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "pending",
+            "accepted",
+            "declined"
+          ]
+        },
+        {
+          "name": "decision_reason",
+          "field_type": "text",
+          "required": false
+        },
+        {
+          "name": "decided_at",
+          "field_type": "date",
+          "required": false
+        },
+        {
+          "name": "delivery_recipient_ref",
+          "field_type": "text",
+          "required": true,
+          "command_shape": "principal_ref"
+        }
+      ]
+    },
+    {
+      "type": "sales_commitment",
+      "display_name": "Sales Commitment",
+      "dedicated_table": "typed_sales_commitment",
+      "description": "A bounded follow-up commitment attached to one sales lead.",
+      "fields": [
+        {
+          "name": "kind",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "call",
+            "meeting",
+            "follow_up",
+            "other"
+          ]
+        },
+        {
+          "name": "summary",
+          "field_type": "text",
+          "required": true,
+          "searchable": true
+        },
+        {
+          "name": "due_at",
+          "field_type": "date",
+          "required": true
+        },
+        {
+          "name": "status",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "open",
+            "completed",
+            "canceled"
+          ]
+        },
+        {
+          "name": "completed_at",
+          "field_type": "date",
+          "required": false
+        },
+        {
+          "name": "canceled_at",
+          "field_type": "date",
+          "required": false
+        },
+        {
+          "name": "assignee_ref",
+          "field_type": "text",
+          "required": true,
+          "command_shape": "principal_ref"
+        }
+      ]
+    },
+    {
+      "type": "sales_lead",
+      "display_name": "Sales Lead",
+      "dedicated_table": "typed_sales_lead",
+      "description": "A sales prospect with its local Pipeline lifecycle state.",
+      "fields": [
+        {
+          "name": "contact_name",
+          "field_type": "text",
+          "required": false,
+          "searchable": true
+        },
+        {
+          "name": "contact_email",
+          "field_type": "text",
+          "required": false
+        },
+        {
+          "name": "contact_phone",
+          "field_type": "text",
+          "required": false
+        },
+        {
+          "name": "company_name",
+          "field_type": "text",
+          "required": false,
+          "searchable": true
+        },
+        {
+          "name": "source_channel",
+          "field_type": "enum",
+          "required": false,
+          "enum_values": [
+            "manual",
+            "referral",
+            "website",
+            "event",
+            "other"
+          ]
+        },
+        {
+          "name": "origin",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "native",
+            "zoho_mirror"
+          ]
+        },
+        {
+          "name": "state",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "captured",
+            "qualified",
+            "disqualified",
+            "won",
+            "lost"
+          ]
+        },
+        {
+          "name": "assigned_owner_ref",
+          "field_type": "text",
+          "required": false,
+          "command_shape": "principal_ref"
+        },
+        {
+          "name": "outcome_reason",
+          "field_type": "text",
+          "required": false
+        },
+        {
+          "name": "first_touch_ref",
+          "field_type": "text",
+          "required": false,
+          "description": "Id of the first sales_touchpoint recorded for this lead."
+        },
+        {
+          "name": "last_touch_ref",
+          "field_type": "text",
+          "required": false,
+          "description": "Id of the most recent sales_touchpoint recorded for this lead."
+        },
+        {
+          "name": "contact_phone_e164",
+          "field_type": "text",
+          "required": false,
+          "description": "Contact phone in E.164 form, validated by the writer."
+        },
+        {
+          "name": "whatsapp_user_ref",
+          "field_type": "text",
+          "required": false,
+          "description": "WhatsApp business-scoped user id of the contact."
+        },
+        {
+          "name": "analytics_consent",
+          "field_type": "boolean",
+          "required": false,
+          "description": "Whether the contact consented to analytics attribution."
+        },
+        {
+          "name": "analytics_consent_at",
+          "field_type": "date",
+          "required": false,
+          "description": "When analytics consent was recorded."
+        }
+      ],
+      "tracked_stage_fields": {
+        "state": {
+          "stages": [
+            "captured",
+            "qualified",
+            "disqualified",
+            "won",
+            "lost"
+          ]
+        }
+      }
+    },
+    {
+      "type": "sales_touchpoint",
+      "display_name": "Sales Touchpoint",
+      "description": "One append-only marketing or sales contact with a lead. Never edited, removed only by platform erasure.",
+      "dedicated_table": "typed_sales_touchpoint",
+      "fields": [
+        {
+          "name": "lead_ref",
+          "field_type": "text",
+          "required": true,
+          "description": "Id of the owning sales_lead, the erasure closure column."
+        },
+        {
+          "name": "channel",
+          "field_type": "enum",
+          "required": true,
+          "enum_values": [
+            "book_form",
+            "signup",
+            "paddle_checkout",
+            "demo_booking",
+            "inbound_email",
+            "whatsapp",
+            "website_widget",
+            "linkedin",
+            "meta_ads",
+            "google_ads",
+            "organic_search",
+            "outbound",
+            "referral",
+            "event",
+            "manual",
+            "other"
+          ],
+          "description": "Where the contact came from."
+        },
+        {
+          "name": "occurred_at",
+          "field_type": "date",
+          "required": true,
+          "description": "When the contact happened, ISO-8601 UTC with milliseconds."
+        },
+        {
+          "name": "source_event_id",
+          "field_type": "text",
+          "required": true,
+          "unique_index": true,
+          "description": "Namespaced idempotency key from the resolver."
+        },
+        {
+          "name": "identity_verified",
+          "field_type": "boolean",
+          "required": false,
+          "description": "Whether the contact identity was verified."
+        },
+        {
+          "name": "identity_key_kind",
+          "field_type": "enum",
+          "required": false,
+          "enum_values": [
+            "email",
+            "phone",
+            "bsuid",
+            "anonymous_session"
+          ],
+          "description": "Which identity key matched the lead."
+        },
+        {
+          "name": "utm_source",
+          "field_type": "text",
+          "required": false,
+          "description": "Campaign source."
+        },
+        {
+          "name": "utm_medium",
+          "field_type": "text",
+          "required": false,
+          "description": "Campaign medium."
+        },
+        {
+          "name": "utm_campaign",
+          "field_type": "text",
+          "required": false,
+          "description": "Campaign name."
+        },
+        {
+          "name": "utm_term",
+          "field_type": "text",
+          "required": false,
+          "description": "Campaign term."
+        },
+        {
+          "name": "utm_content",
+          "field_type": "text",
+          "required": false,
+          "description": "Campaign content."
+        },
+        {
+          "name": "gclid",
+          "field_type": "text",
+          "required": false,
+          "description": "Google click id, written only with analytics consent."
+        },
+        {
+          "name": "fbclid",
+          "field_type": "text",
+          "required": false,
+          "description": "Meta click id, written only with analytics consent."
+        },
+        {
+          "name": "ga_client_id",
+          "field_type": "text",
+          "required": false,
+          "description": "GA4 client id, written only with analytics consent."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "source_entity": "sales_lead",
+      "target_entity": "sales_commitment",
+      "relation_name": "lead_has_commitment",
+      "cardinality": "one_to_many",
+      "description": "A lead has a bounded history of commitments."
+    },
+    {
+      "source_entity": "sales_lead",
+      "target_entity": "delivery_handoff",
+      "relation_name": "lead_has_handoff",
+      "cardinality": "one_to_many",
+      "description": "A won lead has a bounded history of delivery handoffs."
+    },
+    {
+      "source_entity": "sales_lead",
+      "target_entity": "sales_touchpoint",
+      "relation_name": "lead_has_touchpoint",
+      "cardinality": "one_to_many",
+      "description": "A lead has an append-only history of touchpoints."
+    }
+  ]
+}

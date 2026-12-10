@@ -1,0 +1,135 @@
+{
+  "id": "native-pipeline.pipeline",
+  "solutionRef": "pipeline-crm",
+  "route": "/pipeline",
+  "entityTypes": [
+    "sales_lead",
+    "sales_commitment",
+    "delivery_handoff",
+    "sales_touchpoint"
+  ],
+  "list": {
+    "entityType": "sales_lead",
+    "columns": [
+      "contact_name",
+      "company_name",
+      "source_channel",
+      "state",
+      "assigned_owner_ref"
+    ],
+    "filters": [
+      {
+        "field": "state",
+        "operator": "one_of"
+      },
+      {
+        "field": "source_channel",
+        "operator": "one_of"
+      }
+    ],
+    "defaultSort": {
+      "field": "contact_name",
+      "direction": "asc",
+      "nulls": "last"
+    },
+    "pageSize": 25
+  },
+  "detail": {
+    "entityType": "sales_lead",
+    "sections": [
+      {
+        "label": "Contact",
+        "fields": [
+          "contact_name",
+          "contact_email",
+          "contact_phone",
+          "company_name",
+          "source_channel"
+        ]
+      },
+      {
+        "label": "Pipeline",
+        "fields": [
+          "origin",
+          "state",
+          "assigned_owner_ref",
+          "outcome_reason"
+        ]
+      }
+    ]
+  },
+  "forms": [],
+  "actions": [],
+  "relations": [
+    {
+      "id": "lead_commitments",
+      "sourceEntityType": "sales_lead",
+      "targetEntityType": "sales_commitment",
+      "relationType": "lead_has_commitment",
+      "direction": "outbound",
+      "projection": [
+        "kind",
+        "summary",
+        "due_at",
+        "status",
+        "assignee_ref",
+        "completed_at",
+        "canceled_at"
+      ],
+      "kind": "collection",
+      "filters": [],
+      "sort": {
+        "field": "due_at",
+        "direction": "asc",
+        "nulls": "last"
+      },
+      "pageSize": 25
+    },
+    {
+      "id": "lead_handoffs",
+      "sourceEntityType": "sales_lead",
+      "targetEntityType": "delivery_handoff",
+      "relationType": "lead_has_handoff",
+      "direction": "outbound",
+      "projection": [
+        "summary",
+        "reference",
+        "status",
+        "decision_reason",
+        "decided_at",
+        "delivery_recipient_ref"
+      ],
+      "kind": "collection",
+      "filters": [],
+      "sort": {
+        "field": "decided_at",
+        "direction": "desc",
+        "nulls": "last"
+      },
+      "pageSize": 25
+    },
+    {
+      "id": "lead_touchpoints",
+      "kind": "collection",
+      "sourceEntityType": "sales_lead",
+      "targetEntityType": "sales_touchpoint",
+      "relationType": "lead_has_touchpoint",
+      "direction": "outbound",
+      "projection": [
+        "channel",
+        "occurred_at",
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "identity_verified"
+      ],
+      "filters": [],
+      "sort": {
+        "field": "occurred_at",
+        "direction": "desc",
+        "nulls": "last"
+      },
+      "pageSize": 25
+    }
+  ]
+}

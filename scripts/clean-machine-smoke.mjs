@@ -343,6 +343,56 @@ async function runRefusalsLeg(ctx) {
   });
 }
 
+/**
+ * The installed App template CLI, run as an operator runs it: `list` must name a template, and
+ * `apply --dry-run` over a pull-shaped directory must plan the schema step and write nothing.
+ * Exported so the unit suite runs the same probe against the source tree.
+ */
+export function runAppTemplateProbe({ pluginPath, execFileSyncImpl = execFileSync, env = process.env }) {
+  const bin = join(pluginPath, 'bin', 'cynap-app-template.mjs');
+  const listed = commandOutput(execFileSyncImpl, process.execPath, [bin, 'list'], { env });
+  const appId = listed.split('\n').find((line) => line.includes('\t'))?.split('\t')[0];
+  if (!appId) throw new Error(`clean-machine-smoke: cynap-app-template list named no template: ${JSON.stringify(listed)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'cynap-app-template-probe-'));
+  try {
+    const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+    const files = {
+      'context/schema.json': json({ version: '2.0', org_slug: JOURNEY_SLUG, entities: [], relationships: [] }),
+      'solutions.json': json([]),
+      'portal/config.json': json({ version: '2.0', orgSlug: JOURNEY_SLUG, recordApps: [] }),
+    };
+    const hashes = {};
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+      hashes[path] = createHash('sha256').update(text).digest('hex');
+    }
+    mkdirSync(join(dir, '.cynap'));
+    writeFileSync(join(dir, '.cynap', 'state.json'), json({ org: JOURNEY_SLUG, base: 'probe-parent', files: hashes }));
+    const probeEnv = { ...env };
+    delete probeEnv.CYNAP_OPERATOR_ORG;
+    const output = commandOutput(execFileSyncImpl, process.execPath, [bin, 'apply', appId, '--org', JOURNEY_SLUG, '--dry-run', '--dir', dir], { env: probeEnv, cwd: dir });
+    const report = JSON.parse(output);
+    if (report.ok !== true || report.step?.effect !== 'schema' || report.parent !== 'probe-parent') {
+      throw new Error(`clean-machine-smoke: apply --dry-run did not plan the schema step: ${output}`);
+    }
+    for (const [path, text] of Object.entries(files)) {
+      if (readFileSync(join(dir, path), 'utf8') !== text) throw new Error(`clean-machine-smoke: apply --dry-run wrote ${path}`);
+    }
+    return { appId, report };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function runAppTemplateLeg(ctx) {
+  return withFreshHome(async (homeDir) => {
+    const env = withHome(homeDir, ctx.baseEnv);
+    const installed = installPinnedTag({ tag: `v${ctx.currentVersion}`, expectedVersion: ctx.currentVersion, homeDir, env, ...ctx });
+    runAppTemplateProbe({ pluginPath: installed.installPath, execFileSyncImpl: ctx.execFileSyncImpl, env });
+  });
+}
+
 // Leg 5 only asserts against a previous tag whose OWN published self-update
 // plan is complete. Older tags ship working `plugin_outdated` detection but
 // their uninstall of the legacy `cynap-plugins` marketplace fails closed when
@@ -488,6 +538,7 @@ export async function runPostPublishCleanMachineJourney({
     ['Replay the legacy upgrade path', () => runUpgradeLeg(ctx, LEGACY_REPLAY_TAG, { legacyReplay: true })],
     ['Refusals', () => runRefusalsLeg(ctx)],
     ['Autonomous self-update', () => runAutonomousUpdateLeg(ctx, previousTag)],
+    ['App template CLI', () => runAppTemplateLeg(ctx)],
   ];
   const failed = [];
   for (const [name, run] of legs) {
@@ -550,7 +601,7 @@ export async function runCleanMachineSmoke({
  * clones and the previous tag's own self-update included). Previous tags are the real published ones.
  */
 const PUBLIC_MIRROR_URL = 'https://github.com/Cynap-ai/cynap-operator-plugin.git';
-const JOURNEY_LEGS = 5;
+const JOURNEY_LEGS = 6;
 
 export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSync, stdout = process.stdout } = {}) {
   let publish;
