@@ -17,9 +17,9 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --ex
 
 - It binds to a **fresh pull**: the directory must hold a regular `.cynap/state.json` for `--org`,
   and no file may differ from that pull. Anything else is refused.
-- It plans the whole install, checks every limit over the final tree, then writes **only the first
+- It plans the whole install, checks the tree limits, then writes **only the first
   planned step**. It never touches `.cynap/state.json`, so the next push carries exactly that step.
-- It prints the step's `effect` (`schema` or `app`), its operations (op and path, never contents),
+- It prints the step's `effect` (`schema`, `checks_cleanup` or `app`), its operations (op and path, never contents),
   the parent commit, the plugin version and the seat it needs (`owner-operator`).
 - `--dry-run` writes nothing.
 - An installed org replans to no step: the output says `"installed": true`.
@@ -32,7 +32,7 @@ Refusals print `{ "ok": false, "code": ... }` and exit 1:
 | `template_not_dispatched` | The positional id and `--expect` differ, or the pin is missing. | Use the exact id agreed for this Request. |
 | `template_not_released` | This plugin does not ship the pinned id. | Stop and report. |
 | `duplicate_merge_key` | The template repeats a merge key. | Stop and report the file and key. |
-| `file_too_large` / `push_payload_too_large` | A planned file exceeds its kind limit, or the encoded operations alone reach the synchronous payload ceiling. | Stop before either step. |
+| `file_too_large` / `push_payload_too_large` | A planned file exceeds its kind limit, or the encoded operations alone reach the synchronous payload ceiling. | Stop before the first step. |
 | `workdir_dirty` | The directory differs from its pull, or a write failed. | Run a fresh `/cynap-pull` into an empty directory and apply again. |
 | `merge_conflict` | The org already holds a record the template would add, with different content (an entity, a relationship, a Solution, a capability, a Record App, a route, a checks file). | Stop and report. Installing never modifies an existing record. |
 | `ownership_conflict` | A template entity is owned by another Solution, or the capabilities file does not cover every Solution. | Stop and report. |
@@ -101,20 +101,26 @@ the Org's Owner-class capabilities file.
    hand off.
 2. Run `request_discover` to record intent. Apply exactly the dispatched id. Discovery rankings
    cannot select or supply template bytes. Pull into an empty directory with `/cynap-pull`.
-   Dry-run the pinned template and require an App step with no steps after it, or a schema step
-   with exactly one App step remaining. Check the returned Org, plugin version, parent and
-   operations against the pinned attempt. The planner checks file sizes across both steps before
+   Dry-run the pinned template. If the Org has no schema, expect three steps
+   (`schema`, `checks_cleanup`, `app`). Record the two create operations from the schema step,
+   including the actual temporary suite path. If the Org already has a schema, expect a schema
+   update followed by `app`, or just `app` if the schema already matches.
+   Check the returned Org, plugin version, parent and operations against the pinned attempt.
+   The planner checks file sizes across the plan before
    any write. Keep the full encoded push below the 6 MiB synchronous boundary.
 3. Apply with the same id and pull, then verify the returned Org, version, parent and operations
    against the dry run. To review the outgoing changes, run `/cynap-push --dry-run` with the flags
    for the intended step. Stop on any unexpected path or parent.
-4. **Schema step, if present.** Write the Request number, template id and plugin version into
+4. **Schema and cleanup steps, if present.** For each, write the Request number, template id and plugin version into
    `change_overview` and include the same identity in the commit message so it is visible on
    `workspace_get_commit`. Rerun the pre-write guard in step 1 with fresh reads and recheck the
    live claim immediately before ordinary `/cynap-push -m "<message>"`.
-   The unbound schema push has no server-side Request claim check. The Owner reviews and authorizes
-   this exact SHA separately. Once it activates, require that SHA as the workspace base, then pull
-   again and replan. Require exactly the App step.
+   Each unbound push requires its own Owner authorization for the exact SHA. After each activation,
+   require that SHA as the workspace base, then pull again and replan. After a schema update
+   or cleanup, require exactly the App step, which installs the final suite with the App files it checks.
+   After creating the first schema, use the cleanup procedure below.
+   If Owner review refuses the first schema commit with “first schema is not the birth candidate”,
+   discard the pending commit with `/cynap-discard` and report it to Cynap.
    An entity-adding schema step may leave publication owed with `bootstrap_ownership_unresolved`
    or `bootstrap_zero_solution_schema_invalid` and fence Automation Actions until the App settles.
 5. **App step.** Following the same dry-run and apply checks, write `.cynap/change-overview.json`
@@ -123,7 +129,7 @@ the Org's Owner-class capabilities file.
    pre-write guard in step 1 with fresh reads and recheck the claim immediately before submitting.
    Then `/cynap-propose <app-sha> --request <number>` to
    prepare proof and propose the exact tree. The Owner approves the proposal in the Request UI.
-6. **Activation handoff for either SHA.** Verify the intended SHA is the sole pending commit.
+6. **Activation handoff for each SHA.** Verify the intended SHA is the sole pending commit.
    On `owner_approval_required`, follow the Owner Changes link from `workspace_status`.
    The Owner reviews the exact SHA and grants activation in Changes. Where the existing entrance
    calls for step-up, use `/cynap-activate <sha>` and have the Owner decide. A Request approval
@@ -145,25 +151,33 @@ the Org's Owner-class capabilities file.
 
 Use fresh server reads of the Request, its workspace chain and the exact commits. Match the
 recorded Org, Request, plugin version and expected state version. Run the pre-write guard again
-immediately before any resumed claim, apply, or push. Adopt a schema SHA only if
+immediately before any resumed claim, apply, or push. Adopt a schema or cleanup SHA only if
 `workspace_get_commit` shows the Request/template/version identity, matching author, parent
 and paths, and an accepted position or verified activation on this Org's chain.
 
+To clean up after creating the first schema, save the unmodified structured response from
+`workspace_get_commit` for the recorded schema SHA with `stat_only: true` and no path filter.
+Verify it is activated and contains the two recorded create operations, for `context/schema.json`
+and this install's temporary suite. Keep the response outside the pulled workspace. Add
+`--resume-cleanup <schema-sha> <commit-stat-json>` to both the dry run and apply against a fresh
+pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion, followed by
+`app`. After cleanup activates, omit the flag on the next pull.
+
 | State | Action |
 |---|---|
-| `claimed` by this operator, live lease | If the verified schema SHA is pending, resume its Owner handoff. If the schema has activated, replan the App step. If the verified App SHA is pending, propose it. |
+| `claimed` by this operator, live lease | If the verified schema or cleanup SHA is pending, resume its Owner handoff. After activation, replan from the new base. If the verified App SHA is pending, propose it. |
 | `proposed` | Wait for the Request decision on the exact App SHA. |
 | `approved` | Follow the activation handoff for the approved App SHA, or verify and deliver if it settled. |
 | `delivered` | Read back the recorded delivery. |
 | Claim expired or lost, Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |
 | Commit discarded or superseded, unexpected pending SHA, unknown push outcome | Stop. With an uncertain push, report candidate SHAs matching author, parent and paths. Establish provenance before adopting any candidate. |
-| Activation in progress | Wait for the recorded SHA. At 10 minutes after materialization without settlement, or on `activation_incomplete`, stop and escalate. Include the bind failure, if available, and both known SHAs. |
+| Activation in progress | Wait for the recorded SHA. At 10 minutes after materialization without settlement, or on `activation_incomplete`, stop and escalate. Include the bind failure, if available, and all known SHAs. |
 | `baseline_required` on a grant-entrance Org | Stop and hand off to platform on-call. Changes-side adoption is pending. Do not use `--reconcile`. |
 
 Report every stop with the Request number, phase, reason and known SHAs. After a clean refusal
 before an accepted commit, use `request_operator_transition` with `verb: release` and the
 current version to release a claim you still hold. Escalate a blocked App step after
-schema activation immediately to platform on-call with both known SHAs and publication status.
+schema activation immediately to platform on-call with all known SHAs and publication status.
 Tell the Owner whether Automation Actions are fenced. Use existing recovery and Owner decisions
 before the publication-owed alarm. Never replay an ambiguous write or roll back schema by hand.
 

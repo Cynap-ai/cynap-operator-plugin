@@ -9,10 +9,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, sym
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTemplates } from '../bin/cynap-app-template.mjs';
+import { evaluateChecks } from '../bin/cynap-checks-core.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BIN = join(__dirname, '..', 'bin', 'cynap-app-template.mjs');
 const ORG = 'acme';
+const TEMP_SUITE = 'checks/pipeline-crm-schema-install.check.json';
+const SCHEMA_SHA = 'a'.repeat(64);
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const ORG_FILES = {
@@ -23,16 +27,16 @@ const ORG_FILES = {
 };
 
 /** A directory shaped exactly like a fresh /cynap-pull of ORG. */
-function pulled(t, { org = ORG, root = mkdtempSync(join(tmpdir(), 'app-template-cli-')) } = {}) {
+function pulled(t, { org = ORG, root = mkdtempSync(join(tmpdir(), 'app-template-cli-')), tree = ORG_FILES, base = 'sha-parent' } = {}) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const files = {};
-  for (const [path, text] of Object.entries(ORG_FILES)) {
+  for (const [path, text] of Object.entries(tree)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
     files[path] = createHash('sha256').update(text).digest('hex');
   }
   mkdirSync(join(root, '.cynap'));
-  writeFileSync(join(root, '.cynap', 'state.json'), json({ org, base: 'sha-parent', files }));
+  writeFileSync(join(root, '.cynap', 'state.json'), json({ org, base, files }));
   return root;
 }
 
@@ -63,7 +67,9 @@ test('apply --dry-run writes nothing and prints operations, never contents', (t)
   const state = readFileSync(join(dir, '.cynap', 'state.json'), 'utf8');
   const { status, report, stdout } = run(['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG, '--dry-run'], { cwd: dir });
   assert.equal(status, 0, stdout);
-  assert.deepEqual(report.step, { effect: 'schema', operations: [{ op: 'update', path: 'context/schema.json' }] });
+  assert.deepEqual(report.step, { effect: 'schema', operations: [
+    { op: 'update', path: 'context/schema.json' },
+  ] });
   assert.equal(report.parent, 'sha-parent');
   assert.equal(report.requiredSeat, 'owner-operator');
   assert.match(report.pluginVersion, /^\d+\.\d+\.\d+$/);
@@ -88,6 +94,105 @@ test('apply writes only the first step and leaves the pull state alone', (t) => 
   }
   assert.throws(() => readFileSync(join(dir, 'checks', 'pipeline-crm.check.json')), /ENOENT/);
   assert.equal(readFileSync(join(dir, '.cynap', 'state.json'), 'utf8'), state);
+});
+
+test('apply plans a relationship repair at the 1,000-file limit', (t) => {
+  const template = readTemplates().get('pipeline-crm');
+  const merge = (file) => JSON.parse(Buffer.from(template.get(`merge/${file}.json`)).toString('utf8'));
+  const suitePath = 'checks/pipeline-crm.check.json';
+  const tree = {
+    'context/schema.json': json({
+      version: '2.0', org_slug: ORG, entities: merge('schema.additions').entities, relationships: [],
+    }),
+    'solutions.json': json([merge('solutions.entry')]),
+    'context/business-map-capabilities.json': json({
+      version: 1, capabilities: [merge('business-map-capability.entry')],
+    }),
+    'portal/config.json': json({ ...JSON.parse(ORG_FILES['portal/config.json']), recordApps: [merge('portal-record-app')] }),
+    [suitePath]: Buffer.from(template.get(`files/${suitePath}`)).toString('utf8'),
+    ...Object.fromEntries(Array.from({ length: 995 }, (_, index) => [`context/notes/${index}.md`, 'fixture\n'])),
+  };
+  assert.equal(Object.keys(tree).length, 1000);
+  const dir = pulled(t, { tree });
+  const { status, report, stdout } = run(
+    ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG, '--dry-run'], { cwd: dir },
+  );
+  assert.equal(status, 0, stdout);
+  assert.equal(report.remainingSteps, 1);
+  assert.deepEqual(report.step, { effect: 'schema', operations: [{ op: 'update', path: 'context/schema.json' }] });
+});
+
+test('apply resumes cleanup only for the temporary suite created by its activated schema commit', (t) => {
+  const existingSuite = json({ id: 'pipeline-crm-schema-install', assertions: [{ op: 'file_exists', file: 'solutions.json' }] });
+  const dir = pulled(t, { tree: { 'solutions.json': '[]\n', [TEMP_SUITE]: existingSuite } });
+  const stage = 'checks/pipeline-crm-schema-install-1.check.json';
+  const args = ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG];
+  const { status, report, stdout } = run([...args, '--dry-run'], { cwd: dir });
+  assert.equal(status, 0, stdout);
+  assert.deepEqual(report.step, { effect: 'schema', operations: [
+    { op: 'create', path: 'context/schema.json' },
+    { op: 'create', path: stage },
+  ] });
+  assert.equal(report.remainingSteps, 3);
+  assert.throws(() => readFileSync(join(dir, 'context/schema.json')), /ENOENT/);
+  const applied = run(args, { cwd: dir });
+  assert.equal(applied.status, 0, applied.stdout);
+  const schema = JSON.parse(readFileSync(join(dir, 'context/schema.json'), 'utf8'));
+  assert.equal(schema.version, '2.0');
+  assert.ok(schema.entities.some(({ type }) => type === 'sales_lead'));
+
+  const schemaTree = Object.fromEntries(['solutions.json', 'context/schema.json', TEMP_SUITE, stage]
+    .map((path) => [path, readFileSync(join(dir, path), 'utf8')]));
+  assert.equal(evaluateChecks([JSON.parse(schemaTree[stage])], (path) =>
+    path in schemaTree ? Buffer.from(schemaTree[path]) : null).status, 'pass');
+  const fresh = pulled(t, { tree: schemaTree, base: SCHEMA_SHA });
+  const ordinary = run([...args, '--dry-run'], { cwd: fresh });
+  assert.equal(ordinary.status, 0, ordinary.stdout);
+  assert.equal(ordinary.report.step.effect, 'app');
+  assert.equal(ordinary.report.remainingSteps, 1);
+
+  const receiptDir = mkdtempSync(join(tmpdir(), 'app-template-receipt-'));
+  t.after(() => rmSync(receiptDir, { recursive: true, force: true }));
+  const receiptPath = join(receiptDir, 'commit.json');
+  const operations = report.step.operations.map(({ op, path }) => ({
+    op, path, sha256: createHash('sha256').update(schemaTree[path]).digest('hex'), bytes: Buffer.byteLength(schemaTree[path]),
+  }));
+  const receipt = { ok: true, state: 'activated', operations };
+  const resume = ['--resume-cleanup', SCHEMA_SHA, receiptPath];
+  for (const invalid of [
+    { ...receipt, state: 'pending' },
+    { ...receipt, operations: [{ ...operations[0], op: 'update' }, operations[1]] },
+    { ...receipt, operations: [operations[0], { ...operations[1], path: TEMP_SUITE, op: 'update' }] },
+    { ...receipt, operations: [operations[0], { ...operations[1], sha256: 'b'.repeat(64) }] },
+  ]) {
+    writeFileSync(receiptPath, json(invalid));
+    const refused = run([...args, ...resume], { cwd: fresh });
+    assert.equal(refused.status, 1, refused.stdout);
+    assert.equal(refused.report.code, 'input_invalid');
+    assert.equal(readFileSync(join(fresh, stage), 'utf8'), schemaTree[stage]);
+  }
+  writeFileSync(receiptPath, json(receipt));
+  const wrongBase = run([...args, '--resume-cleanup', 'b'.repeat(64), receiptPath], { cwd: fresh });
+  assert.equal(wrongBase.status, 1, wrongBase.stdout);
+  assert.equal(wrongBase.report.code, 'input_invalid');
+  const cleanup = run([...args, ...resume], { cwd: fresh });
+  assert.equal(cleanup.status, 0, cleanup.stdout);
+  assert.deepEqual(cleanup.report.step, { effect: 'checks_cleanup', operations: [{ op: 'delete', path: stage }] });
+  assert.throws(() => readFileSync(join(fresh, stage)), /ENOENT/);
+  assert.equal(readFileSync(join(fresh, 'context/schema.json'), 'utf8'), schemaTree['context/schema.json']);
+  assert.equal(readFileSync(join(fresh, TEMP_SUITE), 'utf8'), existingSuite);
+  const cleanedTree = {
+    'solutions.json': schemaTree['solutions.json'],
+    'context/schema.json': schemaTree['context/schema.json'],
+    [TEMP_SUITE]: existingSuite,
+  };
+  const appDir = pulled(t, { tree: cleanedTree });
+  const app = run(args, { cwd: appDir });
+  assert.equal(app.status, 0, app.stdout);
+  assert.equal(app.report.step.effect, 'app');
+  assert.equal(app.report.remainingSteps, 1);
+  const finalSuite = JSON.parse(readFileSync(join(appDir, 'checks/pipeline-crm.check.json'), 'utf8'));
+  assert.equal(evaluateChecks([finalSuite], (path) => readFileSync(join(appDir, path))).status, 'pass');
 });
 
 test('a working directory that differs from its pull is workdir_dirty', (t) => {

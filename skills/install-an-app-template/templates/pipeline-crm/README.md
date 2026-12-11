@@ -16,4 +16,4 @@ Nothing else is written: no automations, flows, bots, commands or seed data. Rec
 
 ## Installing
 
-Never copy these files by hand. Follow the `install-an-app-template` skill: it applies the exact released id and merges the records above without touching any existing record, in two commits when the Org does not have the entities yet.
+Follow the `install-an-app-template` skill to apply the exact released id. An Org without a schema gets its first schema with a temporary suite. A checks-only commit removes that suite before the App commit installs the remaining files and the final suite. An Org with a schema gets a schema-only commit if it needs additions.
