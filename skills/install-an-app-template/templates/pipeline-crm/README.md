@@ -1,6 +1,6 @@
 # Pipeline CRM
 
-A sales pipeline for a small team: leads, the follow-up commitments made on them, the touchpoints logged against them, and the delivery handoff after a won lead. A Record App at `/pipeline` lists the leads and shows each one's commitments, handoffs and touchpoints.
+A shared sales pipeline: leads, the follow-up commitments made on them, the touchpoints logged against them, and the delivery handoff after a won lead. A Record App at `/pipeline` lists the leads and shows each one's commitments, handoffs and touchpoints.
 
 ## What it adds to an Org
 
