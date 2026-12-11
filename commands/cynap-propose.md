@@ -8,8 +8,8 @@ argument-hint: "<commit-sha> --request <number>"
 Use this when you hold a claimed build Request and your change for it is ready for the Owner.
 "Ready" means two things are true:
 
-1. A Request-bound `workspace_commit` (the call that carried `request_id`) was accepted. Its
-   answer gives the 64-character commit digest.
+1. Your Request-bound commit was accepted. Use the 64-character digest it returned.
+   For an App install, submit that commit with `/cynap-push --request <number>`.
 2. Your local checks pass for that commit (`/cynap-checks`, and `/cynap-preview` for a handler).
 
 Run it once with that commit digest and the Request's number:
@@ -45,7 +45,7 @@ single call and discards it. It is never shown to you or stored.
   commit and Request-claim permission). A member who is not the Owner cannot. Ask the Owner to
   run `/cynap-propose` with the same commit digest and Request number.
 - `REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED`: the Request has a published Scope, and your
-  commit's overview does not cite it. Make a new Request-bound `workspace_commit` whose
+  commit's overview does not cite it. Make a new Request-bound commit with `/cynap-push --request <number>` whose
   `change_overview.intended_outcomes` each cite at least one Scope outcome line (see the
   `summarize-your-change` skill), then propose the new commit.
 - `REQUEST_ARTIFACT_UNOWNED`: a file your commit adds or changes belongs to no Solution. Add

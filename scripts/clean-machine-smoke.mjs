@@ -351,8 +351,10 @@ async function runRefusalsLeg(ctx) {
 export function runAppTemplateProbe({ pluginPath, execFileSyncImpl = execFileSync, env = process.env }) {
   const bin = join(pluginPath, 'bin', 'cynap-app-template.mjs');
   const listed = commandOutput(execFileSyncImpl, process.execPath, [bin, 'list'], { env });
-  const appId = listed.split('\n').find((line) => line.includes('\t'))?.split('\t')[0];
-  if (!appId) throw new Error(`clean-machine-smoke: cynap-app-template list named no template: ${JSON.stringify(listed)}`);
+  const appId = 'pipeline-crm';
+  if (!listed.split('\n').some((line) => line.startsWith(`${appId}\t`))) {
+    throw new Error(`clean-machine-smoke: cynap-app-template list did not include ${appId}: ${JSON.stringify(listed)}`);
+  }
   const dir = mkdtempSync(join(tmpdir(), 'cynap-app-template-probe-'));
   try {
     const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -371,7 +373,7 @@ export function runAppTemplateProbe({ pluginPath, execFileSyncImpl = execFileSyn
     writeFileSync(join(dir, '.cynap', 'state.json'), json({ org: JOURNEY_SLUG, base: 'probe-parent', files: hashes }));
     const probeEnv = { ...env };
     delete probeEnv.CYNAP_OPERATOR_ORG;
-    const output = commandOutput(execFileSyncImpl, process.execPath, [bin, 'apply', appId, '--org', JOURNEY_SLUG, '--dry-run', '--dir', dir], { env: probeEnv, cwd: dir });
+    const output = commandOutput(execFileSyncImpl, process.execPath, [bin, 'apply', appId, '--expect', appId, '--org', JOURNEY_SLUG, '--dry-run', '--dir', dir], { env: probeEnv, cwd: dir });
     const report = JSON.parse(output);
     if (report.ok !== true || report.step?.effect !== 'schema' || report.parent !== 'probe-parent') {
       throw new Error(`clean-machine-smoke: apply --dry-run did not plan the schema step: ${output}`);

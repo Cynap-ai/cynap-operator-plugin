@@ -16,4 +16,4 @@ Nothing else is written: no automations, flows, bots, commands or seed data. Rec
 
 ## Installing
 
-Never copy these files by hand. Follow the `install-an-app-template` skill: it runs `cynap-app-template apply pipeline-crm`, which merges the records above without touching any existing record, in two commits when the Org does not have the entities yet.
+Never copy these files by hand. Follow the `install-an-app-template` skill: it applies the exact released id and merges the records above without touching any existing record, in two commits when the Org does not have the entities yet.

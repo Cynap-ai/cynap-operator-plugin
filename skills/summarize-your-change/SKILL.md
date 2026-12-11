@@ -138,11 +138,16 @@ A Request-bound commit with an overview looks like this:
 
 ## Sending the overview through `/cynap-push`
 
-For an ordinary (unbound) commit via `/cynap-push`, write the finished `change_overview`
+For a commit via `/cynap-push`, write the finished `change_overview`
 object as JSON to `.cynap/change-overview.json` in the workspace directory before running
 the push. `/cynap-push` forwards that object unchanged on `workspace_commit`, validates
 nothing itself, and deletes the file after a successful commit. Invalid JSON stops the push
-before any commit; delete or fix the file.
+before any commit. Fix the file before making a Request-bound push.
+
+For an App install, submit the App step with `/cynap-push --request <number>`. The push
+requires the overview and looks up the Request id in the connected Org. The server
+validates the overview, including Intended outcomes when the Request has a published
+Scope. Follow the `install-an-app-template` skill for the full procedure.
 
 ## What happens if you omit `change_overview`
 
@@ -215,15 +220,9 @@ the install itself and refuses unless it binds. An identical retry is a no-op.
 | `REQUEST_INSTALL_ALREADY_FULFILLED` | The install already fulfilled the Request named in `details.fulfilling_request`. |
 | `REQUEST_STATE_CONFLICT` | Your claim lapsed or the version moved; re-read with `request_get` and re-claim. |
 
-For Request linkage, a Request-bound commit goes through native `workspace_commit` with
-`request_id`, never `/cynap-push`: that is where the `intended_outcomes` rule applies.
-The ordinary `/cynap-push` CLI supplies no `request_id` and has no Request flag. Proposal proof, exact
-Owner approval and activation remain separate gates; inspect their callable contracts
-and do not infer them from an Owner-Operator persona or a successful claim.
-To propose an accepted Request-bound commit, run `/cynap-propose <commit-sha> --request <number>`:
-it prepares the proof and proposes in one step.
-Installing an App template sends its App step this way too; the `install-an-app-template` skill
-owns that procedure.
+Proposal proof, exact Owner approval and activation remain separate gates. Inspect their
+callable contracts before progressing. To propose an accepted Request-bound commit, run
+`/cynap-propose <commit-sha> --request <number>`. It prepares the proof and proposes in one step.
 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator

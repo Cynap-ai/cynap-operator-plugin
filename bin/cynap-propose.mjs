@@ -82,7 +82,7 @@ const PROPOSE_HINTS = Object.freeze({
   proof_credential_failed: 'the proof credential could not be minted. Run /cynap-status; if the operator credential expired, run /cynap-connect, then re-run /cynap-propose.',
   prepare_proof_failed: 'the proof preparation call did not complete. Nothing was proposed; re-run /cynap-propose.',
   invalid_local_control_nonce: 'the local proxy refused this command. Run /cynap-connect again.',
-  REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED: 'the commit has no Intended outcomes citing the Request\'s Scope. Make a new Request-bound workspace_commit whose change_overview.intended_outcomes cite Scope outcome lines (see the summarize-your-change skill), then propose that commit.',
+  REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED: 'the commit has no Intended outcomes citing the Request\'s Scope. Make a new commit with /cynap-push --request <number> whose change_overview.intended_outcomes cite Scope outcome lines (see the summarize-your-change skill), then propose that commit.',
   REQUEST_ARTIFACT_UNOWNED: 'a file this commit adds or changes belongs to no Solution. Add the listed paths to a Solution entry in solutions.json in a new commit, then propose that commit.',
   REQUEST_PREAPPROVAL_PROOF_INVALID: 'the proof no longer matches the Request or the commit (the Request changed in between). Re-run /cynap-propose to prepare a fresh proof.',
   REQUEST_PREAPPROVAL_PROOF_EXPIRED: 'the proof expired before the proposal landed. Re-run /cynap-propose.',

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { builtSurfaceIds, main, parsePushArgs, push } from '../bin/cynap-push.mjs';
+import { stablePortForSlug } from '../lib/connect.mjs';
 import { formatRefusal, formatSurfaceRefusal, formatValidationErrors } from '../lib/format-refusal.mjs';
 import { readState, sha256Hex, writeStateAtomic, WorkspaceSyncError } from '../lib/workspace-sync.mjs';
 
@@ -680,41 +681,49 @@ test('push: without a readable proxy /health the candidate line is the portal pa
   }
 });
 
-// R-3.3: the skill-produced overview is forwarded as written — no validation, no request_id, no flag.
-function overviewHarness(dir, onCommit) {
+// The server validates the overview and Request authority.
+function overviewHarness(dir, onCommit, handlers = {}) {
   mkdirSync(join(dir, 'automations'), { recursive: true });
   writeFileSync(join(dir, 'automations', 'a.json'), '{"x":1}');
   writeStateAtomic(dir, { org: 'cynap-e2e', base: 'b'.repeat(64), files: {} });
   return fakeFetch({
     ...noChecksOnLive(),
+    workspace_status: () => ({ ok: true, org_slug: 'cynap-e2e' }),
     workspace_validate: () => ({ ok: true, status: 'passed' }),
     workspace_commit: (args) => {
       onCommit(args);
       return { ok: true, commit: { commit_sha: NEW_SHA, parent_commit_sha: args.expected_head_sha, created_at: '2026-10-08T00:00:00Z' } };
     },
     workspace_get_commit: () => ({ ok: true, commit: {}, state: 'pending', position: 0, operations: [] }),
+    ...handlers,
   });
 }
 
-test('push: forwards .cynap/change-overview.json verbatim, adds no request_id, and consumes the file', async () => {
+test('push --request resolves the number and forwards the exact id, overview and parent', async () => {
   const dir = scratchDir();
   try {
     // Deliberately not a valid overview: push must not judge it (the server owns the shape).
     const overview = { what_changed: 'x', intended_outcomes: [{ outcome: 'o', scope_lines: [] }], unknown_key: 1 };
     let sent;
-    const fetchImpl = overviewHarness(dir, (args) => { sent = args; });
+    const fetchImpl = overviewHarness(dir, (args) => { sent = args; }, {
+      request_get: (args) => {
+        assert.deepEqual(args, { number: 42 });
+        return { request: { id: 'same-org-request', number: 42 } };
+      },
+    });
     writeFileSync(join(dir, '.cynap', 'change-overview.json'), JSON.stringify(overview));
-    const result = await push({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir, '-m', 'edit'], fetchImpl });
+    const result = await push({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir, '--request', '42', '-m', 'edit'], fetchImpl });
     assert.equal(result.ok, true);
     assert.deepEqual(sent.change_overview, overview);
-    assert.equal('request_id' in sent, false);
+    assert.equal(sent.request_id, 'same-org-request');
+    assert.equal(sent.expected_head_sha, 'b'.repeat(64));
     assert.equal(existsSync(join(dir, '.cynap', 'change-overview.json')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('push: without an overview file, workspace_commit carries no change_overview', async () => {
+test('plain push without an overview file sends neither change_overview nor request_id', async () => {
   const dir = scratchDir();
   try {
     let sent;
@@ -722,6 +731,7 @@ test('push: without an overview file, workspace_commit carries no change_overvie
     const result = await push({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir, '-m', 'edit'], fetchImpl });
     assert.equal(result.ok, true);
     assert.equal('change_overview' in sent, false);
+    assert.equal('request_id' in sent, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -741,8 +751,92 @@ test('push: an unparseable overview file stops before any MCP call and keeps the
   }
 });
 
-test('parsePushArgs: no Request selector or overview flag exists', () => {
-  for (const flag of ['--request', '--request-id', '--overview']) {
+test('parsePushArgs: Request number grammar and incompatible flags', () => {
+  assert.equal(parsePushArgs(['--request', '999999999999999', '-m', 'm']).requestNumber, 999999999999999);
+  for (const number of ['', '0', '-1', '1e2', '1234567890123456']) {
+    assert.throws(() => parsePushArgs(['--request', number, '-m', 'm']), /Request number/);
+  }
+  assert.throws(() => parsePushArgs(['--dry-run', '--request']), /Request number/);
+  assert.throws(() => parsePushArgs(['--request', '1', '--request', '2', '-m', 'm']), /once/);
+  assert.throws(() => parsePushArgs(['--request', '1', '--rebuild', 'surface', '-m', 'm']), /--rebuild/);
+  assert.throws(() => parsePushArgs(['--request', '1', '--baseline']), /--baseline/);
+  for (const flag of ['--request-id', '--overview']) {
     assert.throws(() => parsePushArgs([flag, 'x', '-m', 'm']), /unrecognized argument/);
+  }
+});
+
+for (const flag of ['--dry-run', '--request']) {
+  test(`parsePushArgs: refuses ${flag} as a commit message`, () => {
+    assert.throws(() => parsePushArgs(['--request', '42', '-m', flag]), /-m needs a value/);
+  });
+}
+
+test('push --request dry-run prints the resolved Request and preserves local state', async (t) => {
+  const dir = scratchDir();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fetchImpl = overviewHarness(dir, () => assert.fail('dry-run committed'), {
+    request_get: () => ({ request: { number: 42, id: 'request-42' } }),
+  });
+  const overview = join(dir, '.cynap', 'change-overview.json');
+  writeFileSync(overview, '{}');
+  const argv = ['--dir', dir, '--request', '42', '--dry-run'];
+  const context = { cwd: '/tmp/op/cynap-e2e', fetchImpl };
+  const text = await captureStdout(() => main(argv, context));
+  assert.match(text, /^Request 42 \(request-42\)$/m);
+  const report = JSON.parse(await captureStdout(() => main([...argv, '--json'], context)));
+  assert.equal(report.dryRun, true);
+  assert.deepEqual(report.request, { number: 42, id: 'request-42' });
+  assert.equal(readState(dir).base, 'b'.repeat(64));
+  assert.equal(existsSync(overview), true);
+});
+
+test('push --request refuses no changes, missing overview and failed lookup before any write', async (t) => {
+  const dir = scratchDir();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const argv = ['--dir', dir, '--request', '42', '-m', 'edit'];
+  const run = (handlers) => push({ cwd: '/tmp/op/cynap-e2e', argv, fetchImpl: fakeFetch({
+    workspace_status: () => ({ ok: true, org_slug: 'cynap-e2e' }),
+    ...handlers,
+  }) });
+  writeStateAtomic(dir, { org: 'cynap-e2e', base: 'b'.repeat(64), files: {} });
+  assert.equal((await run({})).reason, 'no_changes');
+  overviewHarness(dir, () => assert.fail('refused push committed'));
+  assert.equal((await run({})).reason, 'change_overview_required');
+  writeFileSync(join(dir, '.cynap', 'change-overview.json'), '{}');
+  assert.equal((await run({ request_get: () => ({ request: null }) })).reason, 'request_not_found');
+  assert.equal((await run({ request_get: () => ({ request: { number: 41, id: 'wrong' } }) })).reason, 'request_lookup_failed');
+  assert.equal((await run({ request_get: () => { throw new Error('transport failure'); } })).reason, 'request_lookup_failed');
+  assert.equal((await run({ request_get: () => ({ ok: false, code: 'forbidden_actor' }) })).reason, 'request_lookup_failed');
+});
+
+test('push --request refuses a foreign Org before lookup on default shared and explicit proxy ports', async (t) => {
+  const dir = scratchDir();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const org = 'review-org-15';
+  const foreignOrg = 'review-org-26';
+  assert.equal(stablePortForSlug(org), stablePortForSlug(foreignOrg));
+
+  const parent = 'b'.repeat(64);
+  const serveForeignOrg = overviewHarness(dir, () => {}, {
+    workspace_status: () => ({ ok: true, org_slug: foreignOrg, accepted_tip: parent }),
+    request_get: () => ({ request: { number: 42, id: 'foreign-request' } }),
+  });
+  writeStateAtomic(dir, { org, base: parent, files: {} });
+  writeFileSync(join(dir, '.cynap', 'change-overview.json'), '{}');
+
+  const sharedUrl = `http://127.0.0.1:${stablePortForSlug(foreignOrg)}/mcp`;
+  const explicitUrl = 'http://127.0.0.1:9001/mcp';
+  for (const [url, flags] of [[sharedUrl, []], [explicitUrl, ['--proxy-url', explicitUrl]]]) {
+    const calls = [];
+    const result = await push({
+      cwd: `/tmp/op/${org}`, argv: ['--dir', dir, '--request', '42', '-m', 'edit', ...flags],
+      fetchImpl: (target, init) => {
+        calls.push([target, init.body && JSON.parse(init.body).params.name]);
+        return serveForeignOrg(target, init);
+      },
+    });
+    assert.deepEqual(calls, [[url, 'workspace_status']]);
+    assert.equal(result.reason, 'request_lookup_failed');
+    assert.equal(readState(dir).base, parent);
   }
 });

@@ -13,9 +13,8 @@ availability are independent of execution mode.
 
 Read the generated Customer AI paragraph in base context part 5 for payers and preview spend.
 
-Before you pick a mode, run `cynap-app-template list`. When an App template already delivers the
-Request (its entities, Record App and checks), install it with the `install-an-app-template` skill;
-no mode applies, because a template carries no automation.
+For a Request assigned an exact App template id, check that id in `cynap-app-template list`
+and follow the `install-an-app-template` skill. An App template carries no automation mode.
 
 ## The 3 live modes
 

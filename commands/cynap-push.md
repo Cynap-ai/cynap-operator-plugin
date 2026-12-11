@@ -1,6 +1,6 @@
 ---
 description: Commit the local working directory's changes against the connected org's chain.
-argument-hint: "-m <message> [--intent <edit|repair|revert|provision|migration|drift_repair>] [--rebuild <surfaceId>] [--dry-run] [--dir <path>] | --baseline [--dir <path>] [--json]"
+argument-hint: "-m <message> [--intent <edit|repair|revert|provision|migration|drift_repair>] [--request <number> | --rebuild <surfaceId>] [--dry-run] [--dir <path>] | --baseline [--dir <path>] [--json]"
 ---
 
 # /cynap-push
@@ -32,6 +32,21 @@ Plans creates/updates/deletes against `.cynap/state.json`, then:
    the commit to activate or discard (`/cynap-discard`) before pushing again. A byte-identical retry reports as a
    replay, not a new commit.
 5. **Updates state** atomically, then prints the chain position.
+
+## Request-bound pushes
+
+<!-- generated:request-bound-push — do not edit; run scripts/build-surface-contract.mjs -->
+Pass `--request <number>` to bind a push to a Request in the connected Org, including an App install.
+Use 1–15 digits starting with 1–9. Pass the flag once. It cannot combine with `--rebuild` or `--baseline`.
+Supply `.cynap/change-overview.json`. The connected Org’s `request_get` resolves the number.
+The commit carries that Request id, the overview and the expected parent. The server validates authority and Intended outcomes.
+With changes to review, `--dry-run` prints the resolved Request and validation results without committing.
+A bound push with an empty plan stops with `no_changes`. A missing Request is `request_not_found`.
+An unavailable lookup or invalid response is `request_lookup_failed`. Read the Request before continuing.
+<!-- /generated:request-bound-push -->
+
+Follow the `install-an-app-template` skill to submit an App install. After an accepted
+Request-bound push, use `/cynap-propose <commit-sha> --request <number>` for Owner review.
 
 ## Surfaces (`surfaces/<id>/**`)
 
@@ -112,7 +127,7 @@ intent, the command prints a version-skew message and sends nothing else.
 ## Usage
 
 ```
-/cynap-push -m "<message>" [--intent edit] [--rebuild <surfaceId>] [--dry-run] [--dir <path>]
+/cynap-push -m "<message>" [--intent edit] [--request <number> | --rebuild <surfaceId>] [--dry-run] [--dir <path>]
 /cynap-push --baseline [--dir <path>] [--json]
 ```
 

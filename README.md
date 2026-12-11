@@ -4,7 +4,7 @@
 
 # Cynap Operator Plugin
 
-Version 0.19.304. A Claude Code / Codex plugin that connects a working
+Version 0.19.305. A Claude Code / Codex plugin that connects a working
 directory to the Cynap operator plane — one organization per directory, over
 MCP.
 
@@ -45,6 +45,11 @@ Disconnect and revoke the local connection with:
 ```text
 /cynap-disconnect <org-slug>
 ```
+
+For an App install, follow the [install-an-app-template skill](skills/install-an-app-template/SKILL.md).
+Submit the App step with `/cynap-push --request <number> -m "<message>"` and write
+`.cynap/change-overview.json` before pushing. The [push command](commands/cynap-push.md#request-bound-pushes)
+documents the Request lookup, dry run and refusal behavior.
 
 ## What ships here
 

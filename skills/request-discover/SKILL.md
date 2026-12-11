@@ -57,9 +57,9 @@ workspace. If your live access lacks workspace read, you get catalog candidates 
   more than once.
 - If nothing fits, or the result is `degraded` for any other reason, author as you normally would.
 - Prefer extending something that already covers the outcome over writing a parallel copy.
-- Discovery ranks the signed App catalog, not the App templates this plugin ships. Also run
-  `cynap-app-template list`: when a template covers the Request, install it with the
-  `install-an-app-template` skill instead of authoring the same files by hand.
+- For an App install, use Discovery only to record your intent. Apply exactly the dispatched
+  id after confirming it appears in `cynap-app-template list`. Ignore Discovery candidates
+  when selecting install bytes. Follow the `install-an-app-template` skill.
 
 ## What stays private
 

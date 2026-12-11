@@ -35,28 +35,46 @@ import { BASELINE_COMPATIBLE_FLAGS, formatBaselineResult, pushBaseline } from '.
 // `baseline` is reachable only as `--baseline`: it carries no changes, so it never rides `--intent`.
 export const VALID_INTENTS = new Set(['edit', 'repair', 'revert', 'provision', 'migration', 'drift_repair', 'baseline']);
 const SURFACE_ID_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
-// The overview the `summarize-your-change` skill wrote for this push (spec R-3.3). The file is the
-// whole contract: push gains no flag and no Request selector, and forwards the object as written.
+// The overview the `summarize-your-change` skill wrote for this push.
 const CHANGE_OVERVIEW_FILE = 'change-overview.json';
+const PUSH_FLAGS = new Set([
+  ...BASELINE_COMPATIBLE_FLAGS, '--dry-run', '-m', '--message', '--intent', '--rebuild', '--request',
+]);
+const REQUEST_NUMBER_ERROR = 'cynap-push: --request needs a Request number (1–15 digits, starting with 1–9)';
+
+function readPushValue(flag, value, message = `cynap-push: ${flag} needs a value`) {
+  if (value === undefined || PUSH_FLAGS.has(value)) throw new Error(message);
+  return value;
+}
 
 export function parsePushArgs(argv) {
   if (argv.includes('--baseline')) return parseBaselineArgs(argv);
-  const args = { dir: null, dryRun: false, json: false, message: null, intent: 'edit', proxyUrl: null, rebuild: null, baseline: false };
+  const args = { dir: null, dryRun: false, json: false, message: null, intent: 'edit', proxyUrl: null, rebuild: null, requestNumber: null, baseline: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
-    if (flag === '--dir') args.dir = argv[++i];
+    if (flag === '--dir') args.dir = readPushValue(flag, argv[++i]);
     else if (flag === '--dry-run') args.dryRun = true;
     else if (flag === '--json') args.json = true;
-    else if (flag === '-m' || flag === '--message') args.message = argv[++i];
-    else if (flag === '--intent') args.intent = argv[++i];
-    else if (flag === '--proxy-url') args.proxyUrl = argv[++i];
-    else if (flag === '--rebuild') args.rebuild = argv[++i];
-    else throw new Error(`cynap-push: unrecognized argument "${flag}"`);
+    else if (flag === '-m' || flag === '--message') args.message = readPushValue(flag, argv[++i]);
+    else if (flag === '--intent') args.intent = readPushValue(flag, argv[++i]);
+    else if (flag === '--proxy-url') args.proxyUrl = readPushValue(flag, argv[++i]);
+    else if (flag === '--rebuild') args.rebuild = readPushValue(flag, argv[++i]);
+    else if (flag === '--request') {
+      if (args.requestNumber !== null) throw new Error('cynap-push: pass --request only once');
+      const number = readPushValue(flag, argv[++i], REQUEST_NUMBER_ERROR);
+      if (!/^[1-9][0-9]{0,14}$/.test(number) || number !== number.trim()) {
+        throw new Error(REQUEST_NUMBER_ERROR);
+      }
+      args.requestNumber = Number(number);
+    } else throw new Error(`cynap-push: unrecognized argument "${flag}"`);
   }
   if (!args.dryRun && !args.message) throw new Error('cynap-push: -m/--message is required (unless --dry-run)');
   if (args.intent === 'baseline') throw new Error('cynap-push: a baseline is requested with --baseline alone, never --intent baseline');
   if (!VALID_INTENTS.has(args.intent)) {
     throw new Error(`cynap-push: --intent must be one of ${[...VALID_INTENTS].filter((intent) => intent !== 'baseline').join(', ')}`);
+  }
+  if (args.requestNumber !== null && args.rebuild !== null) {
+    throw new Error('cynap-push: --request cannot be combined with --rebuild');
   }
   if (args.rebuild !== null && !SURFACE_ID_PATTERN.test(args.rebuild ?? '')) {
     throw new Error('cynap-push: --rebuild needs a surface id (the <id> of surfaces/<id>/)');
@@ -72,9 +90,9 @@ function parseBaselineArgs(argv) {
     if (!BASELINE_COMPATIBLE_FLAGS.has(flag)) {
       throw new Error(`cynap-push: --baseline takes no other flag ("${flag}"); it sends only the baseline request for the last pulled tip`);
     }
-    if (flag === '--dir') args.dir = argv[++i];
+    if (flag === '--dir') args.dir = readPushValue(flag, argv[++i]);
     else if (flag === '--json') args.json = true;
-    else if (flag === '--proxy-url') args.proxyUrl = argv[++i];
+    else if (flag === '--proxy-url') args.proxyUrl = readPushValue(flag, argv[++i]);
   }
   return args;
 }
@@ -95,6 +113,28 @@ function readChangeOverview(dir) {
     return { overview: JSON.parse(readFileSync(path, 'utf8')) };
   } catch (error) {
     return { error: `${RESERVED_DIR}/${CHANGE_OVERVIEW_FILE} is not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+async function resolvePushRequest(call, number, org) {
+  const failed = (detail) => ({
+    ok: false, reason: 'request_lookup_failed', message: `request_lookup_failed: Request ${number} in ${org}: ${detail}`,
+  });
+  try {
+    const status = await call('workspace_status', {});
+    if (status?.ok !== true || status.org_slug !== org) return failed('proxy Org could not be confirmed');
+    const read = await call('request_get', { number });
+    if (read?.ok === false) return failed(read.code ?? 'request_get refused');
+    if (read?.request === null) return {
+      ok: false, reason: 'request_not_found', message: `request_not_found: no Request ${number} in ${org}.`,
+    };
+    if (read?.request?.number !== number || typeof read.request.id !== 'string' || !read.request.id.trim()) {
+      return failed('request_get returned an invalid Request identity');
+    }
+    return { ok: true, request: { number, id: read.request.id } };
+  } catch (error) {
+    if (error?.reason === 'plugin_outdated') throw error;
+    return failed(error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -155,6 +195,9 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
   // `--rebuild <surfaceId>` is a no-change operator commit — the platform never
   // commits into an org chain, so a new SDK minor reaches a surface only through this push.
   if (!args.rebuild && plan.creates.length === 0 && plan.updates.length === 0 && plan.deletes.length === 0) {
+    if (args.requestNumber !== null) {
+      return { ok: false, reason: 'no_changes', message: 'no_changes: the local tree matches the last pull.' };
+    }
     return { ok: true, noop: true, message: 'nothing to push — the local tree matches the last pull.' };
   }
 
@@ -181,11 +224,21 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
   const { overview: changeOverview, error: overviewError } = readChangeOverview(dir);
   if (overviewError) return { ok: false, reason: 'change_overview_unreadable', message: overviewError };
 
+  if (args.requestNumber !== null && changeOverview === null) {
+    return { ok: false, reason: 'change_overview_required',
+      message: 'change_overview_required: write .cynap/change-overview.json before a Request-bound push.' };
+  }
+
   const plannedBytes = new Map();
   for (const path of [...plan.creates, ...plan.updates]) plannedBytes.set(path, readFileSync(join(dir, path)));
   for (const path of plan.deletes) plannedBytes.set(path, null);
 
   const call = (name, callArgs) => mcpCall(proxyUrl, name, callArgs, { fetchImpl });
+
+  const requestLookup = args.requestNumber === null ? null
+    : await resolvePushRequest(call, args.requestNumber, org);
+  if (requestLookup?.ok === false) return requestLookup;
+  const request = requestLookup?.request;
 
   // Step 2: checks preflight — no skip flag, because a commit that can't activate blocks the chain.
   onPhase('running live checks…');
@@ -252,7 +305,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
     const liveTree = await call('workspace_tree', { commit: 'live', prefix: 'checks/', include_hashes: true });
     if (liveTree?.ok === false) return { ok: false, reason: liveTree.code, result: liveTree, message: liveTree.message };
     return { ok: true, dryRun: true, plan, checksRan: preflight.ran, checks: preflight.run,
-      checkBase: liveTree.commit_sha ?? null, validated };
+      checkBase: liveTree.commit_sha ?? null, validated, ...(request ? { request } : {}) };
   }
 
   // Step 4: commit.
@@ -263,6 +316,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
     message: args.message,
     intent: args.intent,
     expected_head_sha: state.base,
+    ...(request ? { request_id: request.id } : {}),
     ...(changeOverview === null ? {} : { change_overview: changeOverview }),
     ...(args.rebuild ? { rebuild_surface_id: args.rebuild } : {}),
   });
@@ -397,6 +451,7 @@ export async function main(argv = process.argv.slice(2), { cwd, fetchImpl } = {}
   if (result.dryRun) {
     if (argv.includes('--json')) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     else {
+      if (result.request) process.stdout.write(`Request ${result.request.number} (${result.request.id})\n`);
       for (const op of ['creates', 'updates', 'deletes']) {
         process.stdout.write(`${op}: ${result.plan[op].length}\n`);
         for (const path of result.plan[op]) {
