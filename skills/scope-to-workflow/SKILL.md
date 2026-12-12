@@ -17,6 +17,7 @@ instead of working around it.
 | `workspace:file-activate` | Activate an accepted commit | `workspace_activate_commit`, `handler_upload` |
 | `workspace:file-activate` | Prepare the proof a Request proposal needs. Not on your tool list: run `/cynap-propose` | `workspace_prepare_commit_proof` |
 | `workspace:file-activate` | Rehearse a lifecycle and start a manual run | `cynap_simulated_lifecycle`, `automation_run_trigger` |
+| `workspace:read` + `workspace:request-claim` | Read App install readiness and the exact approved receipt in an enrolled Org | `workspace_install_readiness` |
 | `workspace:commit` | Commit only: validate, build a Fixture render and commit, with no reads | `workspace_validate`, `workspace_surface_render_build`, `workspace_commit` |
 | `workspace:read-ops` | Diagnose runs (see `debug-a-run`) | `runs_query`, `journal_describe`, `journal_query`, `mcp_call_query` (member operators only), `journal_count`, `run_evidence_get`, `customer_ai_readiness_get`, `customer_ai_models` |
 | `workspace:read-ops` | Read release evidence, one run's attempted writes, recent runs, org health, saved-query aggregates and App install state | `release_evidence_get`, `automation_run_writes`, `automation_runs_list`, `workspace_health`, `operator_saved_query_run`, `operator_app_install_state` |
