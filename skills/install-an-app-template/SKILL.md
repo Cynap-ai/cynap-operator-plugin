@@ -79,6 +79,32 @@ the Org's Owner-class capabilities file.
    selected commit, and no prior activation).
    A digest `base_ref` and no activated entry in `recent` confirm the chain side of first publication.
 
+## Install refusal guidance
+
+<!-- generated:install-refusals — do not edit; run scripts/build-surface-contract.mjs -->
+| Refusal | Next step |
+| --- | --- |
+| `request_changed` | Read the current Request and confirm the install intent again. |
+| `workspace_status_unavailable` | Read workspace status again. Report repeated failures to Cynap. |
+| `input_invalid` | Correct the input and retry with the exact Request and workspace coordinates. |
+| `publication_unavailable` | Read the selected publication again. Report repeated failures to Cynap. |
+| `publication_unsettled` | Wait for publication to settle, then read workspace status again. |
+| `base_moved` | Pull the current workspace and prepare again against its current base. |
+| `workspace_chain_busy` | Read workspace status and resolve the active chain work before preparing again. |
+| `app_overlay_present` | Ask Cynap to review eligibility for an overlay-aware release. |
+| `no_content_manifest` | Ask Cynap to verify the workspace publication baseline. |
+| `install_contract_unavailable` | Update the operator plugin and check the serving release with Cynap. |
+| `install_db_inverse_unqualified` | Revise the plan to use qualified effects, or ask Cynap to qualify the inverse. |
+| `receipt_missing` | Read the activation and publication status before retrying delivery. |
+| `receipt_incomplete` | Ask Cynap to inspect the durable settlement evidence for the Request. |
+| `receipt_stale` | Read the approved Request and exact commit again before proceeding. |
+| `receipt_ambiguous` | Ask Cynap to reconcile the competing receipts before proceeding. |
+| `install_checkpoint_missing` | Prepare and verify a checkpoint for the exact reviewed plan. |
+| `install_checkpoint_unverified` | Ask Cynap to verify the checkpoint evidence and signing configuration. |
+| `install_checkpoint_expired` | Prepare a fresh checkpoint and obtain a new review. |
+| `install_checkpoint_wrong_coordinate` | Prepare a checkpoint for the current Request, release and exact plan. |
+<!-- /generated:install-refusals -->
+
 ## The person procedure
 
 1. Immediately before claiming, applying (including dry runs), or pushing, re-read the pinned
