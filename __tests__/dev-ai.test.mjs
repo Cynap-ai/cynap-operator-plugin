@@ -104,3 +104,19 @@ test('ambiguous model-less completion and setup name the default-model command',
   assert.throws(() => parseDevAiArgs(['--allow-model', 'test/model', '--allow-model', 'test/other']), /\/cynap-dev-ai --default-model/);
   assert.equal(parseDevAiArgs(['--allow-model', 'test/model', '--allow-model', 'test/other', '--default-model', 'test/other']).defaultModel, 'test/other');
 });
+
+test('Vercel request carries the shared privacy policy and never retries a ZDR refusal', async () => {
+  const calls = [];
+  const ai = await broker({
+    config: { ...config, endpoint: 'vercel' },
+    fetchImpl: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return Response.json({ type: 'no_zdr_providers_available' }, { status: 400 });
+    },
+  });
+  await assert.rejects(ai.complete('synthetic'), /developer: zdr_ineligible/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body.providerOptions, {
+    gateway: { zeroDataRetention: true, disallowPromptTraining: true },
+  });
+});
