@@ -1,6 +1,6 @@
 ---
 name: install-an-app-template
-description: Fulfil a build Request as an owner-operator using the exact App template id assigned to the Request and shipped in this plugin.
+description: Fulfil a build Request as an Operator using the exact App template id assigned to the Request and shipped in this plugin.
 ---
 
 # Install an App template
@@ -20,9 +20,20 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --ex
 - It plans the whole install, checks the tree limits, then writes **only the first
   planned step**. It never touches `.cynap/state.json`, so the next push carries exactly that step.
 - It prints the step's `effect` (`schema`, `checks_cleanup` or `app`), its operations (op and path, never contents),
-  the parent commit, the plugin version and the seat it needs (`owner-operator`).
+  the parent commit, the plugin version and the seat it needs (`operator`).
 - `--dry-run` writes nothing.
-- An installed org replans to no step: the output says `"installed": true`.
+- An empty plan prints `"installed": true`. For a Request, verify the approved App SHA before
+  using that output to resume delivery.
+- `--plan-output <new-private-file>` on a dry run saves the combined final operations for
+  `workspace_install_readiness` under `claim.final_changes`. Keep this file outside the pull.
+  The CLI reports each member's effect and byte hashes. The plan file can contain workspace
+  configuration. Send it only to the same Org's readiness tool and exclude it from transcripts
+  and telemetry.
+- `--resume-receipt <file>` pins template bytes and the original plan timestamp. It reports the
+  producer and current verifier versions. Use it on every apply and replan after the first dry run.
+- The App step omits `context/business-map-capabilities.json`. Keep `capabilityOwed.rows` from the
+  App plan in the install receipt. Uncovered Solutions publish as capability owed under
+  `owner-capability-publication`.
 
 Refusals print `{ "ok": false, "code": ... }` and exit 1:
 
@@ -57,8 +68,7 @@ and known SHAs with the operator handoff. Omit file contents.
 
 ## Before you start
 
-Work in the connected Org's operator directory as an **owner-operator**. The App step writes
-the Org's Owner-class capabilities file.
+Work in the connected Org's operator directory with an **Operator** seat.
 
 1. Read the open build Request with `request_get`. Confirm the exact template id with the person
    who assigned the install and pin it with the Org, Request id and number, state version, and
@@ -98,31 +108,27 @@ the Org's Owner-class capabilities file.
 
 ## The person procedure
 
-1. Immediately before claiming, applying (including dry runs), or pushing, call
-   `workspace_install_readiness` again on the same connection with the pinned Request id.
-   Proceed only on `ready` with the expected `request_version`, advanced only by a confirmed
-   transition. Treat a changed version as `request_changed` and confirm the install intent again.
-   Claim with `request_operator_transition`, `verb: claim`, using the expected version and read
-   back the new version and holder. Before each write and approval handoff, also check the expected
-   state/version, holder, live lease where required, credential lineage and expected parent or
-   pending SHA. Renew a still-live claim when needed and record the new version. On another
-   holder, expired claim, unexpected version, unexpected parent, or a plugin upgrade, stop and
-   hand off.
-2. Run `request_discover` to record intent. Apply exactly the dispatched id. Discovery rankings
-   cannot select or supply template bytes. Pull into an empty directory with `/cynap-pull`.
-   Dry-run the pinned template. If the Org has no schema, expect three steps
-   (`schema`, `checks_cleanup`, `app`). Record the two create operations from the schema step,
-   including the actual temporary suite path. If the Org already has a schema, expect a schema
-   update followed by `app`, or just `app` if the schema already matches.
-   Check the returned Org, plugin version, parent and operations against the pinned attempt.
-   The planner checks file sizes across the plan before
-   any write. Keep the full encoded push below the 6 MiB synchronous boundary.
-3. Apply with the same id and pull, then verify the returned Org, version, parent and operations
-   against the dry run. To review the outgoing changes, run `/cynap-push --dry-run` with the flags
-   for the intended step. Stop on any unexpected path or parent.
+1. Before claiming, read the connected Org's clean baseline with `workspace_install_readiness`.
+   Use the existing Owner baseline procedure for an Org without a selected head. Claim through
+   `request_operator_transition` with the expected version. Pin the Org, Request id and number,
+   returned version, initial base, and original claim reference and expiry from the guard below.
+   After a server-verified renewal, record the new version and require the same claim reference.
+   Stop on a different holder, expired lease, unexpected parent or version.
+2. Pull into an empty directory. Use the guard below before the first dry run. Pin the dry-run
+   report as the original receipt and pass it with `--resume-receipt` on later invocations. Classify
+   all members before submitting any member. A fresh schema can require schema → cleanup → App.
+   An existing schema can require schema → App or App alone. Route a schema-only plan to the
+   separately authorized schema process. For a born Org, compare the proposed first schema with
+   the authenticated birth candidate through the baseline path before submitting. An empty plan
+   may resume only with exact readiness for the recorded Owner-approved final SHA.
+3. Use the dry-run plan file as `claim.final_changes` in a fresh guard. Require the compiler's
+   `final_validated: true` before any member is pushed. Apply with the pinned receipt and compare
+   Org, parent, version and operation hashes with the plan. Use `/cynap-push --dry-run` for the
+   intended member and use the guard again immediately before push. Keep the encoded payload
+   below 6 MiB. Stop on any changed path, bytes, parent or claim.
 4. **Schema and cleanup steps, if present.** For each, write the Request number, template id and plugin version into
    `change_overview` and include the same identity in the commit message so it is visible on
-   `workspace_get_commit`. Rerun the pre-write guard in step 1 with fresh reads and recheck the
+   `workspace_get_commit`. Rerun the guard below with fresh reads and recheck the
    live claim immediately before ordinary `/cynap-push -m "<message>"`.
    Each unbound push requires its own Owner authorization for the exact SHA. After each activation,
    require that SHA as the workspace base, then pull again and replan. After a schema update
@@ -135,7 +141,7 @@ the Org's Owner-class capabilities file.
 5. **App step.** Following the same dry-run and apply checks, write `.cynap/change-overview.json`
    using `summarize-your-change`. Submit with `/cynap-push --request <number> -m "<message>"`.
    Use `--request <number>` on the dry run as well and confirm the resolved Request. Rerun the
-   pre-write guard in step 1 with fresh reads and recheck the claim immediately before submitting.
+   guard below with fresh reads and recheck the claim immediately before submitting.
    Then `/cynap-propose <app-sha> --request <number>` to
    prepare proof and propose the exact tree. The Owner approves the proposal in the Request UI.
 6. **Activation handoff for each SHA.** Verify the intended SHA is the sole pending commit.
@@ -146,15 +152,43 @@ the Org's Owner-class capabilities file.
 7. **Verify and deliver.** Call `workspace_install_readiness` with
    `{v: 1, request_id, final_sha: <approved App SHA>}`. Require `ready`, the expected
    Request version, and `evidence.publication.tree_commit_sha` equal to the App SHA.
-   A fresh pull and template dry run must return an empty plan. Use `receipt.activation_ref`
+   A fresh pull and template dry run must return an empty plan. Preserve the owed rows from the original receipt. Use `receipt.activation_ref`
    with `request_operator_transition` and `verb: deliver`, passing the Request id and
    `request_version` as `expected_state_version`. Follow any typed refusal before retrying
    delivery. Read back the Request and confirm `delivered`.
 
+## Guard for every pre-write evaluation
+
+Use `workspace_install_readiness` on the same authenticated Org connection before each dry run,
+apply and push, including the first App-only write. Supply `claim.version`, `claim.next_parent`
+(the pulled base reference), `claim.prerequisites` (the ordered, recorded activated schema and
+cleanup members) and the original `claim.claim_ref` once issued. Each prerequisite contains its
+exact `sha`, `parent`, `effect` and `operations` with `op`, `path` and `sha256`. Verify each
+signed commit's author, parent, operations and activation on this Org's chain against the receipt.
+Check expiry immediately before writing.
+
+Proceed on `ready` only with the same verified live claim, expected version and exact base. When
+publication is owed, the only continuation is `publication_unsettled` with matching
+`continuation.claim`, `tip`, `parent` and a `verified` refusal for
+`bootstrap_ownership_unresolved` or `bootstrap_zero_solution_schema_invalid`. Require the tip to
+be the next planned member's parent. If activation has just landed and the refusal is absent,
+allow up to two fresh read-only rechecks within 30 seconds. Unreadable evidence stops immediately.
+Stop when the recheck ends without proof, or on another refusal, changed base or ambiguous SHA.
+
+Record one decision per evaluation in the install transcript with Org, phase, expected parent,
+member SHA, observed tip, bounded outcome and reason, backend release and host from the serving
+receipt, plugin producer and verifier versions, and the refusal's `correlation_ref` when present.
+Keep raw paths, bytes, errors, credentials and customer content out of decision telemetry.
+
 ## Re-entering an install
 
 Use fresh server reads of the Request, its workspace chain and the exact commits. Match the
-recorded Org, Request, plugin version and expected state version. Run the pre-write guard again
+recorded Org, Request, original claim and expected state version. A serving-compatible plugin
+upgrade can continue with the original receipt when `--resume-receipt` verifies the same template
+digest. For a receipt created before the digest was emitted, derive the pin from the original
+producer's authenticated immutable release and record that release digest on the receipt.
+Record the original producer and current verifier versions on that receipt. Stop if the
+original bytes or serving compatibility cannot be proved. Run the guard again
 immediately before any resumed claim, apply, or push. Adopt a schema or cleanup SHA only if
 `workspace_get_commit` shows the Request/template/version identity, matching author, parent
 and paths, and an accepted position or verified activation on this Org's chain.
@@ -165,7 +199,7 @@ Verify it is activated and contains the two recorded create operations, for `con
 and this install's temporary suite. Keep the response outside the pulled workspace. Add
 `--resume-cleanup <schema-sha> <commit-stat-json>` to both the dry run and apply against a fresh
 pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion, followed by
-`app`. After cleanup activates, omit the flag on the next pull.
+`app`. After cleanup activates, prove both recorded signed prerequisites and omit the flag on the next pull. Require exactly the outstanding App member.
 
 | State | Action |
 |---|---|

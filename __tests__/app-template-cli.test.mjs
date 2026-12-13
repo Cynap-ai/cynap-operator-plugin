@@ -53,6 +53,8 @@ function run(args, { cwd, env = {}, bin = BIN }) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, report };
 }
 
+const stepPaths = ({ effect, operations }) => ({ effect, operations: operations.map(({ op, path }) => ({ op, path })) });
+
 const snapshot = (dir) => Object.fromEntries(Object.keys(ORG_FILES).map((p) => [p, readFileSync(join(dir, p), 'utf8')]));
 
 test('list prints each template id and name', (t) => {
@@ -67,11 +69,11 @@ test('apply --dry-run writes nothing and prints operations, never contents', (t)
   const state = readFileSync(join(dir, '.cynap', 'state.json'), 'utf8');
   const { status, report, stdout } = run(['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG, '--dry-run'], { cwd: dir });
   assert.equal(status, 0, stdout);
-  assert.deepEqual(report.step, { effect: 'schema', operations: [
+  assert.deepEqual(stepPaths(report.step), { effect: 'schema', operations: [
     { op: 'update', path: 'context/schema.json' },
   ] });
   assert.equal(report.parent, 'sha-parent');
-  assert.equal(report.requiredSeat, 'owner-operator');
+  assert.equal(report.requiredSeat, 'operator');
   assert.match(report.pluginVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(report.remainingSteps, 2);
   assert.ok(!stdout.includes('sales_lead'), 'a dry run printed file contents');
@@ -100,6 +102,7 @@ test('apply plans a relationship repair at the 1,000-file limit', (t) => {
   const template = readTemplates().get('pipeline-crm');
   const merge = (file) => JSON.parse(Buffer.from(template.get(`merge/${file}.json`)).toString('utf8'));
   const suitePath = 'checks/pipeline-crm.check.json';
+  const { description: _description, assertions, ...suite } = JSON.parse(Buffer.from(template.get(`files/${suitePath}`)).toString('utf8'));
   const tree = {
     'context/schema.json': json({
       version: '2.0', org_slug: ORG, entities: merge('schema.additions').entities, relationships: [],
@@ -109,7 +112,7 @@ test('apply plans a relationship repair at the 1,000-file limit', (t) => {
       version: 1, capabilities: [merge('business-map-capability.entry')],
     }),
     'portal/config.json': json({ ...JSON.parse(ORG_FILES['portal/config.json']), recordApps: [merge('portal-record-app')] }),
-    [suitePath]: Buffer.from(template.get(`files/${suitePath}`)).toString('utf8'),
+    [suitePath]: json({ ...suite, assertions: assertions.filter(({ file }) => file !== 'context/business-map-capabilities.json') }),
     ...Object.fromEntries(Array.from({ length: 995 }, (_, index) => [`context/notes/${index}.md`, 'fixture\n'])),
   };
   assert.equal(Object.keys(tree).length, 1000);
@@ -119,7 +122,19 @@ test('apply plans a relationship repair at the 1,000-file limit', (t) => {
   );
   assert.equal(status, 0, stdout);
   assert.equal(report.remainingSteps, 1);
-  assert.deepEqual(report.step, { effect: 'schema', operations: [{ op: 'update', path: 'context/schema.json' }] });
+  assert.deepEqual(stepPaths(report.step), { effect: 'schema', operations: [{ op: 'update', path: 'context/schema.json' }] });
+});
+
+test('apply refuses a final suite with the old capability assertion', (t) => {
+  const suitePath = 'checks/pipeline-crm.check.json';
+  const template = readTemplates().get('pipeline-crm');
+  const cwd = pulled(t, { tree: { ...ORG_FILES, [suitePath]: Buffer.from(template.get(`files/${suitePath}`)).toString('utf8') } });
+  const { status, report } = run(
+    ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG, '--dry-run'], { cwd },
+  );
+  assert.notEqual(status, 0);
+  assert.equal(report.code, 'merge_conflict');
+  assert.deepEqual(report.paths, [suitePath]);
 });
 
 test('apply reuses a matching entity and preserves unrelated business records', (t) => {
@@ -152,7 +167,7 @@ test('apply hands off merge and ownership conflicts before writing, including on
       overrides: { 'solutions.json': json([{ ...owner, owned_schemas: [...owner.owned_schemas, entity.type] }]),
         'context/schema.json': json({ ...schema, entities: [...schema.entities, entity] }) } },
     { code: 'ownership_conflict', paths: ['context/business-map-capabilities.json', 'solutions.json'],
-      overrides: { 'context/business-map-capabilities.json': json({ version: 1, capabilities: [] }) } },
+      overrides: { 'context/business-map-capabilities.json': json({ version: 1, capabilities: [{ solution_id: 'foreign', name: 'Foreign' }] }) } },
   ];
   for (const { code, paths, key, overrides } of cases) {
     const tree = { ...ORG_FILES, ...overrides };
@@ -187,7 +202,7 @@ test('apply resumes cleanup only for the temporary suite created by its activate
   const args = ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG];
   const { status, report, stdout } = run([...args, '--dry-run'], { cwd: dir });
   assert.equal(status, 0, stdout);
-  assert.deepEqual(report.step, { effect: 'schema', operations: [
+  assert.deepEqual(stepPaths(report.step), { effect: 'schema', operations: [
     { op: 'create', path: 'context/schema.json' },
     { op: 'create', path: stage },
   ] });
@@ -235,7 +250,7 @@ test('apply resumes cleanup only for the temporary suite created by its activate
   assert.equal(wrongBase.report.code, 'input_invalid');
   const cleanup = run([...args, ...resume], { cwd: fresh });
   assert.equal(cleanup.status, 0, cleanup.stdout);
-  assert.deepEqual(cleanup.report.step, { effect: 'checks_cleanup', operations: [{ op: 'delete', path: stage }] });
+  assert.deepEqual(stepPaths(cleanup.report.step), { effect: 'checks_cleanup', operations: [{ op: 'delete', path: stage }] });
   assert.throws(() => readFileSync(join(fresh, stage)), /ENOENT/);
   assert.equal(readFileSync(join(fresh, 'context/schema.json'), 'utf8'), schemaTree['context/schema.json']);
   assert.equal(readFileSync(join(fresh, TEMP_SUITE), 'utf8'), existingSuite);
@@ -249,8 +264,18 @@ test('apply resumes cleanup only for the temporary suite created by its activate
   assert.equal(app.status, 0, app.stdout);
   assert.equal(app.report.step.effect, 'app');
   assert.equal(app.report.remainingSteps, 1);
+  assert.throws(() => readFileSync(join(appDir, 'context/business-map-capabilities.json')), { code: 'ENOENT' });
+  assert.equal(app.report.capabilityOwed.reference, 'owner-capability-publication');
+  assert.deepEqual(app.report.capabilityOwed.rows.map(row => row.solution_id), ['pipeline-crm']);
   const finalSuite = JSON.parse(readFileSync(join(appDir, 'checks/pipeline-crm.check.json'), 'utf8'));
-  assert.equal(evaluateChecks([finalSuite], (path) => readFileSync(join(appDir, path))).status, 'pass');
+  assert.equal(evaluateChecks([finalSuite], (path) => {
+    try {
+      return readFileSync(join(appDir, path));
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  }).status, 'pass');
 });
 
 test('a working directory that differs from its pull is workdir_dirty', (t) => {
@@ -378,4 +403,30 @@ test('apply checks the App step file size before writing the schema step', (t) =
   assert.equal(report.code, 'file_too_large');
   assert.deepEqual(report.paths, ['solutions.json']);
   assert.equal(snapshot(dir)['context/schema.json'], before['context/schema.json']);
+});
+
+test('omits capability writes and preserves byte identity and owed rows across a plugin upgrade', (t) => {
+  const dir = pulled(t);
+  const scratch = mkdtempSync(join(tmpdir(), 'app-install-receipt-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const planPath = join(scratch, 'final.json');
+  const receiptPath = join(scratch, 'receipt.json');
+  const args = ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG, '--dry-run'];
+  const first = run([...args, '--plan-output', planPath], { cwd: dir });
+  assert.equal(first.status, 0, first.stdout);
+  const operations = JSON.parse(readFileSync(planPath, 'utf8')).operations;
+  assert.ok(operations.some(({ path }) => path === 'solutions.json'));
+  assert.ok(!operations.some(({ path }) => path === 'context/business-map-capabilities.json'));
+  assert.equal(first.report.capabilityOwed.reference, 'owner-capability-publication');
+  assert.deepEqual(first.report.capabilityOwed.rows.map(row => row.solution_id), ['pipeline-crm']);
+  const original = { ...first.report, producerVersion: '0.19.312' };
+  writeFileSync(receiptPath, json(original));
+  const verified = run([...args, '--resume-receipt', receiptPath], { cwd: dir });
+  assert.equal(verified.status, 0, verified.stdout);
+  assert.deepEqual(verified.report.plan, first.report.plan);
+  assert.deepEqual(verified.report.capabilityOwed, first.report.capabilityOwed);
+  assert.equal(verified.report.producerVersion, original.producerVersion);
+  assert.equal(verified.report.verifierVersion, first.report.verifierVersion);
+  writeFileSync(receiptPath, json({ ...original, templateDigest: 'a'.repeat(64) }));
+  assert.equal(run([...args, '--resume-receipt', receiptPath], { cwd: dir }).report.code, 'input_invalid');
 });

@@ -191,6 +191,10 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
   live tree, and the Owner approves it in the portal review pane. Never hand-build a commit that puts every
   file: only the server-assembled baseline is recognized. `--baseline` is the first checkpoint only; drift
   (`baseline_required`) is repaired with `/cynap-activate --reconcile`.
+- A claimed App install uses the `operator` seat and the exact readiness guard in
+  `install-an-app-template`. Continue past eligible publication debt only on the recorded signed
+  prerequisite and verified claim. The capability file is Owner-class. The App step omits it and
+  publication marks uncovered Solutions capability owed under `owner-capability-publication`.
 - `selected_workspace_baseline_malformed` / `selected_workspace_baseline_uncovered` /
   `selected_workspace_baseline_digest_mismatch` — the recorded baseline cannot be proven; escalate to the
   platform.
