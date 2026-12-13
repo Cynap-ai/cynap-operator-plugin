@@ -162,7 +162,11 @@ Work in the connected Org's operator directory with an **Operator** seat.
 Use `workspace_install_readiness` on the same authenticated Org connection before each dry run,
 apply and push, including the first App-only write. Supply `claim.version`, `claim.next_parent`
 (the pulled base reference), `claim.prerequisites` (the ordered, recorded activated schema and
-cleanup members) and the original `claim.claim_ref` once issued. Each prerequisite contains its
+cleanup members) and the original `claim.claim_ref`. Obtain the claim reference once, right after
+claiming: call the guard with `claim.prerequisites: []` and no `claim_ref`. A verified claim returns
+it as `claim.ref`, on `ready` or on a `publication_unsettled` refusal; pin it and send it as
+`claim.claim_ref` on every later guard. Any call with prerequisites but no `claim_ref` refuses with
+`request_changed`. Each prerequisite contains its
 exact `sha`, `parent`, `effect` and `operations` with `op`, `path` and `sha256`. Verify each
 signed commit's author, parent, operations and activation on this Org's chain against the receipt.
 Check expiry immediately before writing.
