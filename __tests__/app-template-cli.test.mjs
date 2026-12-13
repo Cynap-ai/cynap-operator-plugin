@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -120,6 +120,64 @@ test('apply plans a relationship repair at the 1,000-file limit', (t) => {
   assert.equal(status, 0, stdout);
   assert.equal(report.remainingSteps, 1);
   assert.deepEqual(report.step, { effect: 'schema', operations: [{ op: 'update', path: 'context/schema.json' }] });
+});
+
+test('apply reuses a matching entity and preserves unrelated business records', (t) => {
+  const additions = JSON.parse(Buffer.from(readTemplates().get('pipeline-crm').get('merge/schema.additions.json')));
+  const schema = JSON.parse(ORG_FILES['context/schema.json']);
+  const existing = additions.entities[0];
+  const dir = pulled(t, { tree: {
+    ...ORG_FILES, 'context/schema.json': json({ ...schema, entities: [...schema.entities, existing] }),
+  } });
+  const { status, report, stdout } = run(['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG], { cwd: dir });
+  assert.equal(status, 0, stdout);
+  assert.equal(report.step.effect, 'schema');
+  const { entities } = JSON.parse(readFileSync(join(dir, 'context/schema.json')));
+  assert.deepEqual(entities.filter(({ type }) => type === existing.type), [existing]);
+  assert.deepEqual(entities.filter(({ type }) => type === 'other_thing'), schema.entities);
+  assert.ok(entities.some(({ type }) => type === additions.entities[1].type));
+});
+
+test('apply hands off merge and ownership conflicts before writing, including on repeat', (t) => {
+  const template = readTemplates().get('pipeline-crm');
+  const { entities: [entity] } = JSON.parse(Buffer.from(template.get('merge/schema.additions.json')));
+  const schema = JSON.parse(ORG_FILES['context/schema.json']);
+  const [owner] = JSON.parse(ORG_FILES['solutions.json']);
+  const priorValue = 'custom field kept by the business';
+  const cases = [
+    { code: 'merge_conflict', paths: ['context/schema.json'], key: entity.type,
+      overrides: { 'context/schema.json': json({ ...schema,
+        entities: [...schema.entities, { ...entity, description: priorValue }] }) } },
+    { code: 'ownership_conflict', paths: ['solutions.json'], key: entity.type,
+      overrides: { 'solutions.json': json([{ ...owner, owned_schemas: [...owner.owned_schemas, entity.type] }]),
+        'context/schema.json': json({ ...schema, entities: [...schema.entities, entity] }) } },
+    { code: 'ownership_conflict', paths: ['context/business-map-capabilities.json', 'solutions.json'],
+      overrides: { 'context/business-map-capabilities.json': json({ version: 1, capabilities: [] }) } },
+  ];
+  for (const { code, paths, key, overrides } of cases) {
+    const tree = { ...ORG_FILES, ...overrides };
+    const dir = pulled(t, { tree });
+    const entryNames = () => readdirSync(dir, { recursive: true }).sort();
+    const before = entryNames();
+    const state = readFileSync(join(dir, '.cynap/state.json'));
+    const apply = ['apply', 'pipeline-crm', '--expect', 'pipeline-crm', '--org', ORG];
+    for (const args of [[...apply, '--dry-run'], apply, apply]) {
+      const { status, report, stdout } = run(args, { cwd: dir });
+      assert.equal(status, 1, stdout);
+      assert.equal(report.code, code);
+      assert.deepEqual(report.paths, paths);
+      assert.equal(report.key, key);
+      assert.equal(report.org, ORG);
+      assert.equal(report.parent, 'sha-parent');
+      assert.equal(report.appId, 'pipeline-crm');
+      assert.match(report.pluginVersion, /^\d+\.\d+\.\d+$/);
+      assert.match(report.next, /original build Request/);
+      assert.ok(!stdout.includes(priorValue));
+      assert.deepEqual(entryNames(), before);
+      assert.deepEqual(snapshot(dir), tree);
+      assert.deepEqual(readFileSync(join(dir, '.cynap/state.json')), state);
+    }
+  }
 });
 
 test('apply resumes cleanup only for the temporary suite created by its activated schema commit', (t) => {

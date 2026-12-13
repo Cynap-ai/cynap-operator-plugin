@@ -34,8 +34,26 @@ Refusals print `{ "ok": false, "code": ... }` and exit 1:
 | `duplicate_merge_key` | The template repeats a merge key. | Stop and report the file and key. |
 | `file_too_large` / `push_payload_too_large` | A planned file exceeds its kind limit, or the encoded operations alone reach the synchronous payload ceiling. | Stop before the first step. |
 | `workdir_dirty` | The directory differs from its pull, or a write failed. | Run a fresh `/cynap-pull` into an empty directory and apply again. |
-| `merge_conflict` | The org already holds a record the template would add, with different content (an entity, a relationship, a Solution, a capability, a Record App, a route, a checks file). | Stop and report. Installing never modifies an existing record. |
-| `ownership_conflict` | A template entity is owned by another Solution, or the capabilities file does not cover every Solution. | Stop and report. |
+| `merge_conflict` | An existing definition, route or checks file conflicts with the template. | Keep the Org's current definition. Follow the conflict handoff below. |
+| `ownership_conflict` | Another Solution owns the entity, or the capability and Solution lists disagree. | Preserve ownership. Follow the conflict handoff below. |
+
+### Hand off a conflict on the original Request
+
+Stop before pushing. Match the reported Org, template id, plugin version and pull parent
+to the pinned attempt. Give the Owner the original Request number, the conflicting item
+in business terms and the decision needed. Keep the refusal code, paths, key (when present)
+and known SHAs with the operator handoff. Omit file contents.
+
+- For a definition or route conflict, ask which outcome the existing setup already covers and
+  what the Owner still needs. For an ownership conflict, identify the existing Solution or the
+  unmatched Solution entries named by the planner. Ask the fulfiller to scope the remaining
+  work around the existing ownership.
+- Before any accepted commit, release your claim as described below. The Owner can open
+  **Discuss** on that Request and use **Edit** if the Request offers it. If a schema step has
+  already activated, use the platform on-call handoff below with its publication status.
+- Resume on the same Request only after the conflict has been resolved within its agreed
+  scope. Read the Request and readiness again, then dry-run on a fresh pull. Editing the pull,
+  transferring ownership or substituting a template would bypass that review.
 
 ## Before you start
 
