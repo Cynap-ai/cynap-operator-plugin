@@ -72,6 +72,22 @@ test('push: refuses locally on a git-entrance-only kind, naming the entrance —
   }
 });
 
+test('push --dry-run names an unknown path even when other changes span irreversible effects', async () => {
+  const dir = scratchDir();
+  try {
+    mkdirSync(join(dir, 'automations'));
+    writeFileSync(join(dir, 'automations', 'first.ts'), '');
+    writeFileSync(join(dir, 'automations', 'second.ts'), '');
+    writeFileSync(join(dir, 'unexpected.txt'), '');
+    writeStateAtomic(dir, { org: 'cynap-e2e', base: 'b'.repeat(64), files: {} });
+    const result = await push({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir, '--dry-run', '-m', 'edit'], fetchImpl: fakeFetch({}) });
+    assert.equal(result.reason, 'kind_not_activatable');
+    assert.match(result.message, /unexpected\.txt: unknown/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('push: a batch of deleted handler sources passes the local effect check; mixed with a live handler it refuses', async () => {
   const dir = scratchDir();
   try {

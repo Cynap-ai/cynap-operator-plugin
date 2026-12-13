@@ -203,14 +203,6 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
 
   // Step 1: refuse locally on a non-activatable path, naming each path's entrance (spec §4.3/§7.3).
   const touched = [...plan.creates, ...plan.updates, ...plan.deletes];
-  // The SDK's one commit-effect rule, the backend's own: the local tree is the post-change tree.
-  const deleted = new Set(plan.deletes);
-  const span = checkCommitEffectSpan(touched.map((path) => ({ path, deleted: deleted.has(path) })), (path) => local.has(path));
-  if (span) {
-    return { ok: false, reason: 'commit_spans_irreversible_effects', effects: span.effects,
-      paths: touched.map((path) => ({ path, class: effectForKind(classifyPath(path)) })),
-      message: span.message };
-  }
   const refusals = touched.map((path) => classifyForPush(path, classifyPath)).filter(Boolean);
   if (refusals.length > 0) {
     return {
@@ -219,6 +211,15 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
       refusals,
       message: refusals.map((r) => `${r.path}: ${r.kind}${r.entrance ? ` (entrance: ${r.entrance})` : ''}`).join('\n'),
     };
+  }
+
+  // The SDK's one commit-effect rule, the backend's own: the local tree is the post-change tree.
+  const deleted = new Set(plan.deletes);
+  const span = checkCommitEffectSpan(touched.map((path) => ({ path, deleted: deleted.has(path) })), (path) => local.has(path));
+  if (span) {
+    return { ok: false, reason: 'commit_spans_irreversible_effects', effects: span.effects,
+      paths: touched.map((path) => ({ path, class: effectForKind(classifyPath(path)) })),
+      message: span.message };
   }
 
   const { overview: changeOverview, error: overviewError } = readChangeOverview(dir);

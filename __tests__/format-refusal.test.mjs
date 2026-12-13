@@ -128,7 +128,7 @@ test('surface_approval_required names the portal approve path, not a generic fai
 test('a capture_tool_failed verdict prints the code and whether the baseline failed too', () => {
   const text = formatRefusal({ status: 'fail', failureCode: 'capture_tool_failed', baselineOutcome: 'failed',
     error: 'GET https://openapi.writeupp.com/patients/123 -> 429', message: 'private body' }, { command: 'cynap-preview' });
-  assert.match(text, /^cynap-preview: capture_tool_failed: an effect-producing tool call failed during the preview/);
+  assert.match(text, /^cynap-preview: capture_tool_failed: a tool call failed during preview/);
   assert.match(text, /\n  baseline: failed too .*may not come from your commit/);
   assert.doesNotMatch(text, /withheld|writeupp|patients|private body/);
 });
@@ -163,6 +163,14 @@ test('a handler_runtime_error verdict prints the failure location and the baseli
     '  failureLocation: TypeError at handler.js:4:9',
     '  baseline: succeeded on its own copy, so look at what your commit changed',
   ].join('\n'));
+});
+
+test('a handler throw explains how to locate the error without printing handler text', () => {
+  const output = formatPreviewFailure(operatorEffectOutput({ status: 'fail', failureCode: 'handler_runtime_error',
+    failureLocation: { errorName: 'Error', site: 'handler.js:15:15', fault: { reason: 'handler_throw' },
+      message: 'Private appointment' } }));
+  assert.match(output, /The handler threw an exception at handler\.js:15:15 in the compiled bundle\./);
+  assert.doesNotMatch(output, /Private appointment/);
 });
 
 test('a rejected tool call prints its fault, then the Build Facts matched to it, after the code', () => {
