@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseActivateArgs, readActivationAction, runActivationFlow, runGrantActivation, waitForGrantActivation,
+  parseActivateArgs, readActivationAction, readPendingChain, runActivationFlow, runGrantActivation, runGrantChain,
+  waitForGrantActivation,
 } from '../bin/cynap-activate.mjs';
 import { requestAutomaticGrant } from '../bin/operator-proxy.mjs';
 
@@ -44,7 +45,68 @@ test('a grant Org never reaches the legacy step-up', async () => {
 test('--auto is refused on a legacy-entrance Org', async () => {
   await assert.rejects(runActivationFlow({ slug: 'acme', commitSha: SHA, auto: true,
     statusReader: async () => ({ orgSlug: 'acme', nextAction: { kind: 'step_up_and_activate' }, entrance: 'legacy', changesUrl: null }),
-    activateFn: async () => assert.fail('legacy activation must not start') }), /--auto applies only/);
+    activateFn: async () => assert.fail('legacy activation must not start') }),
+  /--auto applies only to an Org on the Changes-page entrance; this Org uses the Owner's browser step-up/);
+});
+
+test('--auto on a Changes-page Org names the next action it cannot act on, never the entrance', async () => {
+  const refuse = (nextAction) => runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, auto: true,
+    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction, entrance: 'grant', changesUrl: URL }),
+    activateFn: async () => assert.fail('legacy activation must not start') });
+  await assert.rejects(refuse({ kind: 'baseline_required' }),
+    (error) => /next action is baseline_required/.test(error.message) && !/entrance/.test(error.message));
+  await assert.rejects(refuse(null), /already activating/);
+});
+
+// The chain as the server reports it: `chain` oldest first, `pending` newest first.
+const OLD = 'a'.repeat(64);
+const chainStatus = (headAction) => ({ ok: true, org_slug: 'cynap-e2e', activation_entrance: 'grant', changes_url: URL,
+  chain: [{ sha: OLD, position: 0 }, { sha: SHA, position: 1 }],
+  pending: [{ commit_sha: SHA, next_action: { kind: 'blocked_by_chain', next_commit_sha: OLD, position: 1 } },
+    { commit_sha: OLD, next_action: headAction }] });
+const chainReaderFor = (headAction) => ({ slug }) => readPendingChain({ slug, fetchImpl: statusFetch([chainStatus(headAction)]) });
+
+test('--auto on a tip blocked by the chain makes one grant covering both pending commits, in order', async () => {
+  const accepts = [];
+  const follows = [];
+  const result = await runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, auto: true,
+    statusReader: (args) => readActivationAction({ ...args, fetchImpl: statusFetch([chainStatus({ kind: 'step_up_and_activate' })]) }),
+    activateFn: async () => assert.fail('legacy activation must not start'),
+    grantFn: async () => assert.fail('a chain is not a single-commit grant'),
+    grantChainFn: (args) => runGrantChain({ ...args, chainReader: chainReaderFor({ kind: 'step_up_and_activate' }),
+      acceptFn: async (input) => { accepts.push(input); return { ok: true, activation_grant_id: 'g-1', shas: [OLD, SHA] }; },
+      followGrantImpl: async (input) => { follows.push(input.activationGrantId); return { id: 'g-1', status: 'completed', cursor: 2, total: 2 }; } }) });
+  assert.deepEqual(accepts, [{ slug: 'cynap-e2e', commitSha: SHA }]);
+  assert.deepEqual(follows, ['g-1']);
+  assert.deepEqual(result, { state: 'completed', through: SHA, activation_grant_id: 'g-1', members: [
+    { sha: OLD, position: 0, outcome: 'activated' }, { sha: SHA, position: 1, outcome: 'activated' }] });
+});
+
+test('runGrantChain previews the oldest pending handler first and accepts nothing after a non-pass', async () => {
+  const previews = [];
+  const headAction = { kind: 'handler_preview_required', preview_requests: [{ method: 'POST', route: '/preview/execute',
+    body: { orgSlug: 'cynap-e2e', automationId: 'a1', commitSha: OLD } }] };
+  const result = await runGrantChain({ slug: 'cynap-e2e', throughSha: SHA, chainReader: chainReaderFor(headAction),
+    previewRunner: async ({ commitSha }) => { previews.push(commitSha); return { status: 'fail' }; },
+    acceptFn: async () => assert.fail('no acceptance after a failed preview') });
+  assert.deepEqual(previews, [OLD]);
+  assert.equal(result.status, 'fail');
+});
+
+test('runGrantChain reports a prefix the server ended early as stopped, with the rest still pending', async () => {
+  const result = await runGrantChain({ slug: 'cynap-e2e', throughSha: SHA, chainReader: chainReaderFor({ kind: 'step_up_and_activate' }),
+    acceptFn: async () => ({ ok: true, activation_grant_id: 'g-1', shas: [OLD], stopped: { sha: SHA, reason: 'preview_required' } }),
+    followGrantImpl: async () => ({ id: 'g-1', status: 'completed', cursor: 1, total: 1 }) });
+  assert.equal(result.state, 'stopped');
+  assert.deepEqual(result.members.map((m) => m.outcome), ['activated', 'stopped']);
+  assert.deepEqual(result.stopped, { at_position: 1, reason: 'preview_required', remaining: [SHA] });
+});
+
+test('runGrantChain returns a portal refusal with the Changes link and follows nothing', async () => {
+  const result = await runGrantChain({ slug: 'cynap-e2e', throughSha: SHA, changesUrl: URL,
+    chainReader: chainReaderFor({ kind: 'step_up_and_activate' }),
+    acceptFn: async () => ({ ok: false, code: 'grant_prefix_empty' }), followGrantImpl: async () => assert.fail('nothing to follow') });
+  assert.deepEqual(result, { ok: false, code: 'grant_prefix_empty', changes_url: URL });
 });
 
 test('link-and-wait prints the Changes link, then follows the chain', async () => {

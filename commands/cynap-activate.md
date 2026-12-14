@@ -24,7 +24,9 @@ waits up to 15 minutes for the commit to start activating, then follows it like 
 never opens a step-up for such an Org. `grant_approval_pending` means the Owner has not approved yet:
 tell them the link, do not re-run in a loop. `--auto` is for the platform test Org only: the
 portal accepts the pending prefix as its seeded Owner persona, or refuses with
-`automatic_grant_refused` and a reason. A legacy-entrance Org refuses `--auto` locally.
+`automatic_grant_refused` and a reason. When earlier commits are still pending (`blocked_by_chain`),
+`--auto <tip>` makes one grant for the whole chain up to that commit, oldest first, and reports it
+like `--through`. A legacy-entrance Org refuses `--auto` locally.
 
 The local proxy opens the owner PKCE approval page, then uses the resulting
 single-use purpose credential for exactly one `workspace_activate_commit` call.

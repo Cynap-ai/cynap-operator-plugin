@@ -211,7 +211,10 @@ export async function acceptGrantAutomatically({ slug, commitSha, fetchImpl = fe
       ...(typeof body?.code === 'string' ? { failure_code: body.code } : {}),
       ...(typeof body?.activation_grant_id === 'string' ? { activation_grant_id: body.activation_grant_id } : {}) };
   }
-  return { ok: true, activation_grant_id: body.activation_grant_id, acceptance: body.acceptance };
+  // The server derives the grant's commits from `through_sha`, oldest first, and can end them early.
+  return { ok: true, activation_grant_id: body.activation_grant_id, acceptance: body.acceptance,
+    shas: Array.isArray(body.shas) ? body.shas : [],
+    ...(typeof body.stopped?.reason === 'string' ? { stopped: body.stopped } : {}) };
 }
 
 /** A grant Org: `--auto` asks the portal to accept, otherwise print the Changes link; then wait on the chain. */
@@ -242,12 +245,49 @@ async function previewCommit({ slug, orgSlug, commitSha, nextAction, previewRunn
   return null;
 }
 
-/** The pending chain from workspace_status, oldest first. */
+/** The pending chain from workspace_status, oldest first: `chain` carries the order, `pending` is newest first. */
 export async function readPendingChain({ slug, fetchImpl = fetch }) {
   const status = await mcpCall(`http://127.0.0.1:${stablePortForSlug(slug)}/mcp`, 'workspace_status', {}, { fetchImpl });
   if (status?.ok === false) throw Object.assign(new Error(formatRefusal(status, { command: 'cynap-activate' }).trim()), { code: status.code });
   if (status?.ok !== true) throw new Error('workspace status unavailable');
-  return { orgSlug: status.org_slug, pending: Array.isArray(status.pending) ? status.pending : [] };
+  const actions = new Map((status.pending ?? []).map((item) => [item.commit_sha, item]));
+  return { orgSlug: status.org_slug,
+    pending: (status.chain ?? []).map(({ sha }) => actions.get(sha) ?? { commit_sha: sha }) };
+}
+
+/** The pending range up to `throughSha`, after previewing its handler members in chain order; `failed` is the first non-pass. */
+async function previewRange({ slug, throughSha, chainReader, previewRunner, onProgress }) {
+  const { orgSlug, pending } = await chainReader({ slug });
+  const end = pending.findIndex((item) => item.commit_sha === throughSha);
+  if (end === -1) throw new Error('commit is not pending in this workspace');
+  const range = pending.slice(0, end + 1);
+  for (const item of range) {
+    if (item.next_action?.kind !== 'handler_preview_required') continue;
+    const failed = await previewCommit({ slug, orgSlug, commitSha: item.commit_sha, nextAction: item.next_action,
+      previewRunner, onProgress });
+    if (failed) return { failed };
+  }
+  return { shas: range.map((item) => item.commit_sha) };
+}
+
+/**
+ * `--auto` on a commit behind earlier pending ones: one acceptance covers the chain up to it, then
+ * the grant is followed by id. A prefix the server ended early is reported as stopped, never completed.
+ */
+export async function runGrantChain({ slug, throughSha, changesUrl, chainReader = readPendingChain,
+  previewRunner = runPreview, acceptFn = acceptGrantAutomatically, followGrantImpl = followGrant,
+  onProgress = () => {}, onStep = () => {} }) {
+  const { failed, shas } = await previewRange({ slug, throughSha, chainReader, previewRunner, onProgress });
+  if (failed) return failed;
+  const accepted = await acceptFn({ slug, commitSha: throughSha });
+  if (accepted.ok !== true) return { ...accepted, ...(changesUrl ? { changes_url: changesUrl } : {}) };
+  const followed = await followGrantImpl({ slug, activationGrantId: accepted.activation_grant_id, onStep });
+  const uncovered = shas.filter((sha) => !accepted.shas.includes(sha));
+  const grant = followed.status === 'completed' && uncovered.length > 0
+    ? { ...followed, status: 'stopped', stopped_reason: accepted.stopped?.reason ?? 'prefix_ended_early' }
+    : followed;
+  return { ...chainReport({ through: throughSha, members: [...accepted.shas, ...uncovered], grant,
+    state: grant.waited_out ? 'running' : grant.status }), activation_grant_id: accepted.activation_grant_id };
 }
 
 /**
@@ -256,22 +296,25 @@ export async function readPendingChain({ slug, fetchImpl = fetch }) {
  */
 export async function runThroughFlow({ slug, throughSha, chainReader = readPendingChain, previewRunner = runPreview,
   activateFn = activateThrough, onProgress = () => {}, onRun = () => {}, onStep = () => {} }) {
-  const { orgSlug, pending } = await chainReader({ slug });
-  const end = pending.findIndex((item) => item.commit_sha === throughSha);
-  if (end === -1) throw new Error('commit is not pending in this workspace');
-  for (const item of pending.slice(0, end + 1)) {
-    if (item.next_action?.kind !== 'handler_preview_required') continue;
-    const failed = await previewCommit({ slug, orgSlug, commitSha: item.commit_sha, nextAction: item.next_action,
-      previewRunner, onProgress });
-    if (failed) return failed;
-  }
+  const { failed } = await previewRange({ slug, throughSha, chainReader, previewRunner, onProgress });
+  if (failed) return failed;
   return activateFn({ slug, throughSha, onProgress: onRun, onStep });
+}
+
+/** Why `--auto` cannot proceed: the Org's entrance, or this commit's own next action. */
+function autoRefusal(entrance, kind) {
+  if (entrance !== 'grant') {
+    return "--auto applies only to an Org on the Changes-page entrance; this Org uses the Owner's browser step-up. Re-run without --auto.";
+  }
+  return kind ? `--auto cannot activate this commit: its next action is ${kind}. See /cynap-status.`
+    : 'this commit is already activating. See /cynap-status.';
 }
 
 /** A pass is followed by a fresh status read before any owner step-up begins. */
 export async function runActivationFlow({ slug, commitSha, reconcile = false, auto = false,
   statusReader = readActivationAction, previewRunner = runPreview, activateFn = activate,
-  grantFn = runGrantActivation, onLink = () => {}, onProgress = () => {}, onRun = () => {} }) {
+  grantFn = runGrantActivation, grantChainFn = runGrantChain, onLink = () => {}, onProgress = () => {},
+  onRun = () => {}, onStep = () => {} }) {
   let passedPreview = false;
   for (let round = 0; round < 10; round += 1) {
     const { orgSlug, nextAction, entrance, changesUrl } = await statusReader({ slug, commitSha });
@@ -287,7 +330,10 @@ export async function runActivationFlow({ slug, commitSha, reconcile = false, au
     if (entrance === 'grant' && nextAction?.kind === 'step_up_and_activate') {
       return grantFn({ slug, commitSha, auto, changesUrl, onLink });
     }
-    if (auto) throw new Error('--auto applies only to an Org on the Changes-page entrance');
+    if (auto && entrance === 'grant' && nextAction?.kind === 'blocked_by_chain') {
+      return grantChainFn({ slug, throughSha: commitSha, changesUrl, previewRunner, onProgress, onStep });
+    }
+    if (auto) throw new Error(autoRefusal(entrance, nextAction?.kind));
     if (nextAction?.kind === 'step_up_and_activate' || (reconcile && nextAction?.kind === 'baseline_required')) {
       return activateFn({ slug, commitSha, reconcile, onProgress: onRun });
     }
@@ -390,7 +436,7 @@ export async function main(argv = process.argv.slice(2)) {
   const raw = args.throughSha
     ? await runThroughFlow({ slug, throughSha: args.throughSha, onProgress, onRun, onStep })
     : await runActivationFlow({ slug, commitSha: args.commitSha, reconcile: args.reconcile, auto: args.auto, onLink,
-      onProgress, onRun });
+      onProgress, onRun, onStep });
   if (raw?.state === 'consent_pending') return printConsentPending(raw, json);
   if (Array.isArray(raw?.members) && typeof raw?.through === 'string') return printChain(safeChainReport(raw), json);
   const commitSha = args.commitSha ?? args.throughSha;
