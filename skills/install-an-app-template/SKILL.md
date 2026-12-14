@@ -86,6 +86,8 @@ Work in the connected Org's operator directory with an **Operator** seat.
 | Refusal | Next step |
 | --- | --- |
 | `request_changed` | Read the current Request and confirm the install intent again. |
+| `claim_not_held` | Never release the claim because of this refusal. A dispatched agent stops here and waits for an explicit redispatch. A person reconnects with /cynap-connect, reads the current Request, and retries with the same claim; if the claim has lapsed, claim the Request again at its current version. |
+| `prerequisite_not_adoptable` | Stop and keep the claim. Send the Owner the exact prerequisite commit SHA and ask how to continue. |
 | `workspace_status_unavailable` | Read workspace status again. Report repeated failures to Cynap. |
 | `input_invalid` | Correct the input and retry with the exact Request and workspace coordinates. |
 | `publication_unavailable` | Read the selected publication again. Report repeated failures to Cynap. |
@@ -113,7 +115,9 @@ Work in the connected Org's operator directory with an **Operator** seat.
    `request_operator_transition` with the expected version. Pin the Org, Request id and number,
    returned version, initial base, and original claim reference and expiry from the guard below.
    After a server-verified renewal, record the new version and require the same claim reference.
-   Stop on a different holder, expired lease, unexpected parent or version.
+   Stop on a different holder, unexpected parent or unexpected version. A reconnect keeps the claim,
+   its version, expiry and reference. For a reconnect or a lapsed lease, follow
+   [Reconnecting and re-claiming](#reconnecting-and-re-claiming).
 2. Pull into an empty directory. Use the guard below before the first dry run. Pin the dry-run
    report as the original receipt and pass it with `--resume-receipt` on later invocations. Classify
    all members before submitting any member. A fresh schema can require schema → cleanup → App.
@@ -171,6 +175,11 @@ exact `sha`, `parent`, `effect` and `operations` with `op`, `path` and `sha256`.
 signed commit's author, parent, operations and activation on this Org's chain against the receipt.
 Check expiry immediately before writing.
 
+The guard names the first thing that is wrong. `request_changed` means the version or `claim_ref` is
+stale. `claim_not_held` means this login does not hold the live claim. `base_moved` means the base is
+no longer `claim.next_parent`. `prerequisite_not_adoptable` means a declared prerequisite is not an
+activated commit of this claim. Stop on a code this plugin does not describe, and report it.
+
 Proceed on `ready` only with the same verified live claim, expected version and exact base. When
 publication is owed, the only continuation is `publication_unsettled` with matching
 `continuation.claim`, `tip`, `parent` and a `verified` refusal for
@@ -184,18 +193,55 @@ member SHA, observed tip, bounded outcome and reason, backend release and host f
 receipt, plugin producer and verifier versions, and the refusal's `correlation_ref` when present.
 Keep raw paths, bytes, errors, credentials and customer content out of decision telemetry.
 
+## Reconnecting and re-claiming
+
+A claim belongs to the Org, the operator and their access grant. It does not belong to one login.
+
+**If you are a dispatched agent, stop before any write** on a reconnect, a re-claim, a changed login
+or an unexplained Request version. Stop on `claim_not_held` and on `REQUEST_AUTHORITY_UNAVAILABLE`
+too. Keep the claim: do not release it. Report the Request number, phase, reason and known SHAs.
+Only an explicit redispatch resumes the work, after it checks the live claim, current version,
+Request and template against the server. The steps below are for a person and do not authorize a
+dispatched agent to continue.
+
+A person continues like this:
+
+1. **Login expired, claim still live.** Run `/cynap-connect`, read the Request, and retry with the
+   same version and `claim_ref`. The same access grant is required: a revoked and re-issued grant
+   does not hold the old claim.
+2. **Claim lapsed or released, Request still claimable.** Claim it again at its current version.
+   If the claim response is lost, read the Request first and confirm that you hold the new claim
+   before recording anything. Then call the guard with `claim.prerequisites: []` and no `claim_ref`
+   to get the new reference.
+3. **Prerequisite commits made under the earlier claim.** They cannot be continued from under the
+   new one, whether pending or activated. Send the Owner the exact SHAs and stop.
+4. **Uncertain App push.** Find the exact candidate SHA and check which Request it is bound to with
+   `workspace_get_commit`. If the server cannot establish one outcome, hand off. Pushing the
+   identical App step again under the same claim returns the already accepted SHA.
+
+Always push the App step under the current claim. Stop when another person holds the claim, when the
+evidence is ambiguous, or when the server no longer offers the contract this Skill needs, for example
+after a platform rollback. Keep the receipt and the accepted SHAs.
+
+Keep on the receipt: Org, Request, template id, producer plugin version, the original and the current
+claim (id, version and reference), expected parent, prerequisite and App SHAs, and the activation or
+handoff evidence.
+
 ## Re-entering an install
 
 Use fresh server reads of the Request, its workspace chain and the exact commits. Match the
-recorded Org, Request, original claim and expected state version. A serving-compatible plugin
+recorded Org, Request, current claim and expected state version. A serving-compatible plugin
 upgrade can continue with the original receipt when `--resume-receipt` verifies the same template
 digest. For a receipt created before the digest was emitted, derive the pin from the original
 producer's authenticated immutable release and record that release digest on the receipt.
 Record the original producer and current verifier versions on that receipt. Stop if the
 original bytes or serving compatibility cannot be proved. Run the guard again
 immediately before any resumed claim, apply, or push. Adopt a schema or cleanup SHA only if
-`workspace_get_commit` shows the Request/template/version identity, matching author, parent
-and paths, and an accepted position or verified activation on this Org's chain.
+`workspace_get_commit` shows this install's exact Request, template and producer plugin version,
+matching author, parent and paths, and an accepted position or verified activation on this Org's
+chain. Stop on a commit bound to another Request or written from another template. A commit with no
+Request binding (`request_id: null`) whose identity is incomplete needs the Owner to confirm the
+handoff before you adopt it.
 
 To clean up after creating the first schema, save the unmodified structured response from
 `workspace_get_commit` for the recorded schema SHA with `stat_only: true` and no path filter.
@@ -211,14 +257,16 @@ pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion
 | `proposed` | Wait for the Request decision on the exact App SHA. |
 | `approved` | Follow the activation handoff for the approved App SHA, or verify and deliver if it settled. |
 | `delivered` | Read back the recorded delivery. |
-| Claim expired or lost, Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |
+| `claimed` by this operator, lease expired, or released | Follow [Reconnecting and re-claiming](#reconnecting-and-re-claiming). |
+| Claimed by someone else, Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |
 | Commit discarded or superseded, unexpected pending SHA, unknown push outcome | Stop. With an uncertain push, report candidate SHAs matching author, parent and paths. Establish provenance before adopting any candidate. |
 | Activation in progress | Wait for the recorded SHA. At 10 minutes after materialization without settlement, or on `activation_incomplete`, stop and escalate. Include the bind failure, if available, and all known SHAs. |
 | `baseline_required` on a grant-entrance Org | Stop and hand off to platform on-call. Changes-side adoption is pending. Do not use `--reconcile`. |
 
 Report every stop with the Request number, phase, reason and known SHAs. After a clean refusal
 before an accepted commit, use `request_operator_transition` with `verb: release` and the
-current version to release a claim you still hold. Escalate a blocked App step after
+current version to release a claim you still hold. Never release after `claim_not_held`,
+`prerequisite_not_adoptable` or `REQUEST_AUTHORITY_UNAVAILABLE`. Escalate a blocked App step after
 schema activation immediately to platform on-call with all known SHAs and publication status.
 Tell the Owner whether Automation Actions are fenced. Use existing recovery and Owner decisions
 before the publication-owed alarm. Never replay an ambiguous write or roll back schema by hand.

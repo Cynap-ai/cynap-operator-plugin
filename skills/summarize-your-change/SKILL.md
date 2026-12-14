@@ -115,7 +115,9 @@ authorized the change.
   from an earlier commit to "retry" this one.
 - Your live grant must carry **both** `workspace:commit` and
   `workspace:request-claim`, and must hold that Request's claim. If it does
-  not, the commit is refused with `REQUEST_AUTHORITY_UNAVAILABLE`.
+  not, the commit is refused with `REQUEST_AUTHORITY_UNAVAILABLE`. Do not release
+  the claim because of that refusal. A dispatched agent stops and waits for an
+  explicit redispatch; a person reconnects and retries under the same claim.
 
 A Request-bound commit with an overview looks like this:
 

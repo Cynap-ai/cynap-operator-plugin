@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operatorEffectOutput } from '../lib/effect-disclosure.mjs';
+import { formatRefusal } from '../lib/format-refusal.mjs';
 
 function outdatedFormatNextAction(action) {
   if (!action) return '';
@@ -46,4 +47,22 @@ test('the current effect reader keeps owner and retryable, never the free-text r
   assert.deepEqual(safe.next_action, { command: `/cynap-preview a1 ${sha}`, owner: 'operator', retryable: false });
   const hostile = operatorEffectOutput({ ok: false, next_action: { owner: 'root', retryable: 'yes', reason: 'private' } });
   assert.equal(hostile.next_action, undefined);
+});
+
+test('the current plugin tells a login without the claim to stop and keep it', () => {
+  for (const code of ['claim_not_held', 'REQUEST_AUTHORITY_UNAVAILABLE']) {
+    const printed = formatRefusal({ ok: false, code });
+    assert.match(printed, new RegExp(code));
+    assert.match(printed, /Never release the claim/);
+    assert.match(printed, /waits for an explicit redispatch/);
+    assert.doesNotMatch(printed, /This is retryable/);
+  }
+  assert.match(formatRefusal({ ok: false, code: 'prerequisite_not_adoptable' }), /Next step \(the Owner\): Stop and keep the claim/);
+});
+
+// An older plugin has no doc for these codes. It must still name the code and advise nothing.
+test('a plugin that does not know a refusal code shows it and offers no retry or release', () => {
+  const printed = formatRefusal({ ok: false, code: 'a_code_newer_than_this_plugin' });
+  assert.match(printed, /a_code_newer_than_this_plugin: request refused/);
+  assert.doesNotMatch(printed, /retryable|release|Next step|next:/i);
 });
