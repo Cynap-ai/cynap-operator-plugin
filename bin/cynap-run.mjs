@@ -87,10 +87,12 @@ export function readDeferred(summary, drainKey = null) {
 export function summarizeRun(bundle, drainKey = null) {
   const run = bundle?.run ?? {};
   const reason = run.errorReason ?? null;
-  const deferred = readDeferred(bundle?.summary, drainKey);
+  const resultWithheld = bundle?.resultWithheld === true;
+  const deferred = resultWithheld ? null : readDeferred(bundle?.summary, drainKey);
   return { status: run.status ?? 'unknown', terminal: run.terminal === true,
     ok: run.status === 'success', deferred, errorClass: run.errorClass ?? null,
-    error: reason ? JSON.stringify(reason) : null, executionMs: run.executionMs ?? null };
+    error: reason ? JSON.stringify(reason) : null, executionMs: run.executionMs ?? null,
+    ...(resultWithheld ? { resultWithheld } : {}) };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +127,7 @@ async function waitForRun({ args, call, wait, now, runId, deadline }) {
 
     // The backend can return a terminal row before it writes summary.json.
     const needsCount = args.untilDrained && (summary.ok || summary.status === 'degraded');
-    if (!needsCount || bundle.summary !== null) return { summary };
+    if (!needsCount || summary.resultWithheld || bundle.summary !== null) return { summary };
     if (!pendingSummary) stopAt = Math.min(deadline, now() + SUMMARY_GRACE_MS);
     pendingSummary = summary;
   }
@@ -158,15 +160,20 @@ export async function runAutomation({ args, call, wait = sleep, now = Date.now, 
       return { outcome, iterations, runId };
     }
     const record = { n, runId, status: summary.status, deferred: summary.deferred?.count ?? null,
-      deferredKey: summary.deferred?.key ?? null, error: summary.error, errorClass: summary.errorClass, executionMs: summary.executionMs };
+      deferredKey: summary.deferred?.key ?? null, error: summary.error, errorClass: summary.errorClass, executionMs: summary.executionMs,
+      ...(summary.resultWithheld ? { resultWithheld: true } : {}) };
     iterations.push(record);
     if (outcome === 'summary_timeout') {
       log(`iteration ${n}: run ${runId} reached ${summary.status}, but its summary did not appear within ${SUMMARY_GRACE_MS / 1000} seconds`);
       return { outcome, iterations, runId };
     }
     log(`iteration ${n}/${args.untilDrained ? args.maxIterations : 1}: run ${runId} ${summary.status}` +
-      `${record.deferred === null ? ', no deferred count in the result' : `, ${record.deferred} deferred (${record.deferredKey})`}` +
+      (summary.resultWithheld ? ', handler result withheld by policy' :
+        record.deferred === null ? ', no deferred count in the result' : `, ${record.deferred} deferred (${record.deferredKey})`) +
       `${summary.error ? `, error ${summary.error}` : ''}`);
+    if (args.untilDrained && summary.resultWithheld && (summary.ok || summary.status === 'degraded')) {
+      return { outcome: 'result_withheld', iterations, runId };
+    }
     // A degraded run that still names its backlog made partial progress: a drain continues past it.
     const continues = args.untilDrained && summary.status === 'degraded' && record.deferred !== null;
     if (!summary.ok && !continues) return { outcome: 'failed', iterations, runId };
@@ -190,12 +197,13 @@ const OUTCOME_TEXT = Object.freeze({
   iteration_cap: 'stopped at the iteration cap; rows are still deferred',
   no_progress: 'stopped: two re-triggers in a row did not shrink the deferred count',
   summary_timeout: 'stopped: the terminal run summary did not appear before the grace period expired',
+  result_withheld: 'stopped: handler result withheld by policy',
   no_deferred_count: 'finished, but the result carries no valid top-level remaining count to drain',
 });
 
 export function exitCodeFor(outcome) {
   if (outcome === 'failed') return EXIT_FAILED;
-  if (['wall_cap', 'iteration_cap', 'no_progress', 'summary_timeout', 'no_deferred_count'].includes(outcome)) return EXIT_NOT_DRAINED;
+  if (['wall_cap', 'iteration_cap', 'no_progress', 'summary_timeout', 'no_deferred_count', 'result_withheld'].includes(outcome)) return EXIT_NOT_DRAINED;
   return 0;
 }
 

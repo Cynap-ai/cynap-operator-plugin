@@ -79,6 +79,22 @@ test('legacy drain aliases never trigger an extra run', async () => {
   }
 });
 
+test('a withholding receipt stops drain without interpreting a count or changing run status', async () => {
+  const { call, calls } = fakePlatform([[
+    bundle('success', undefined),
+    { ...bundle('success', { remaining: 0 }), resultWithheld: true },
+  ]]);
+  const { now, wait } = clock();
+  const lines = [];
+  const result = await runAutomation({ args: args(), call, now, wait, log: (line) => lines.push(line) });
+  assert.equal(result.outcome, 'result_withheld');
+  assert.equal(exitCodeFor(result.outcome), EXIT_NOT_DRAINED);
+  assert.equal(result.iterations[0].status, 'success');
+  assert.equal(result.iterations[0].deferred, null);
+  assert.match(lines[0], /handler result withheld by policy/);
+  assert.equal(calls.filter(({ name }) => name === 'automation_run_trigger').length, 1);
+});
+
 test('retrying remains nonterminal even when an evidence projection claims terminal', async () => {
   const { call } = fakePlatform([[bundle('retrying', undefined, { terminal: true }), bundle('success', { remaining: 0 })]]);
   const { now, wait } = clock();

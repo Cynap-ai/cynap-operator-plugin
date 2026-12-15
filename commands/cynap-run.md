@@ -19,4 +19,6 @@ When a successful or degraded drain run reaches terminal status, the CLI gives i
 
 Exit codes: 0 finished or drained, 1 a run failed or a call was refused, 3 the drain stopped at a cap, stalled, or could not read a valid count from the run summary.
 
+If evidence reports “handler result withheld by policy,” drain stops with exit 3 without another trigger. The receipt carries no deferred count. Terminal status still comes from the run record.
+
 This is a live run on the connected org, like the portal Run button. A handler that writes does write; `--until-drained` repeats it. Use it on `cynap-e2e` first when the handler is new.
