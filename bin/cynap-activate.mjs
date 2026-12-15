@@ -193,6 +193,8 @@ export async function waitForGrantActivation({ slug, commitSha, fetchImpl = fetc
 
 /** The portal's acceptance answers within the proxy's activation call budget plus its outcome margin. */
 const GRANT_ACCEPT_TIMEOUT_MS = 60_000;
+/** The portal's refusal reason is a closed code; anything else is dropped, never printed. */
+const GRANT_REASON_CODE = /^[a-z_]{1,64}$/;
 
 /** `--auto` on a grant Org: the portal accepts the prefix as the test Org's Owner persona, or refuses. */
 export async function acceptGrantAutomatically({ slug, commitSha, fetchImpl = fetch }) {
@@ -207,7 +209,9 @@ export async function acceptGrantAutomatically({ slug, commitSha, fetchImpl = fe
   const body = await response.json().catch(() => null);
   if (!response.ok || typeof body?.activation_grant_id !== 'string') {
     const code = typeof body?.error === 'string' ? body.error : `http_${response.status}`;
-    return { ok: false, code, ...(typeof body?.reason === 'string' ? { reason: body.reason } : {}),
+    // `failureCode` is the field the closed output projection keeps; a `reason` key would be dropped there.
+    return { ok: false, code,
+      ...(typeof body?.reason === 'string' && GRANT_REASON_CODE.test(body.reason) ? { failureCode: body.reason } : {}),
       ...(typeof body?.code === 'string' ? { failure_code: body.code } : {}),
       ...(typeof body?.activation_grant_id === 'string' ? { activation_grant_id: body.activation_grant_id } : {}) };
   }
