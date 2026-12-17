@@ -23,7 +23,7 @@ add that file before running `/cynap-preview <automation-id> <commit-sha>`.
 Handler code must not use raw network APIs such as `fetch` or `node:https`. Call
 `ctx.tools.http` with a declared destination so preview can capture the effect.
 
-Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. The organization owner then reviews the server-read commit and handler diff in the approval page; approval freezes the commit, bundle hash and live generation. The owner activates that approved commit through `workspace_activate_commit`. Do not use `handler_upload` or paste source into an approval form.
+Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. The organization owner then reviews the server-read commit and handler diff in the approval page; approval freezes the commit, bundle hash and live generation. The owner activates that approved commit on the Changes page (`/cynap-activate`). Do not use `handler_upload` or paste source into an approval form.
 
 Push refuses what would only fail live, and names the file and line:
 

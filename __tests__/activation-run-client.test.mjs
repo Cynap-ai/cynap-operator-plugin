@@ -57,10 +57,10 @@ test('a forced ECONNRESET on the first CLI call does not end the CLI', async () 
       dropped('ECONNRESET'),
       reply(202, { run_id: 'r1', attached: false, state: 'consent_pending' }),
       reply(200, { run_id: 'r1', state: 'consent_pending', review: 'opened' }),
-      reply(200, { run_id: 'r1', state: 'activated', result: null }),
+      reply(200, { run_id: 'r1', state: 'accepted', result: null }),
     ]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { commit_sha: A }, fetchImpl, wait: noWait });
-    assert.equal(run.state, 'activated');
+    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl, wait: noWait });
+    assert.equal(run.state, 'accepted');
     assert.deepEqual(calls.map((c) => c.method), ['POST', 'POST', 'GET', 'GET']);
     const attempts = calls.slice(0, 2).map((c) => JSON.parse(c.body).attempt_id);
     assert.match(attempts[0], /^[a-f0-9]{32}$/);
@@ -79,7 +79,7 @@ test('a dropped connection while the Owner is deciding is retried; the run stays
       reply(200, { run_id: 'r1', state: 'consent_pending', review: 'opened' }),
       reply(200, { run_id: 'r1', state: 'consent_denied' }),
     ]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { commit_sha: A }, fetchImpl, wait: noWait,
+    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl, wait: noWait,
       onProgress: (r) => seen.push(r.state) });
     assert.equal(run.state, 'consent_denied');
     assert.deepEqual(seen, ['consent_pending', 'consent_denied']);
@@ -118,24 +118,23 @@ test('a non-connection error is not retried', async () => {
 test('a different live run is refused with its run id; a waited-out run is consent_pending, never failed', async () => {
   await withNonce(async () => {
     const busy = scriptedProxy([reply(409, { error: 'activation_run_in_progress', run_id: 'r0' })]);
-    assert.deepEqual(await runActivation({ slug: 'cynap-e2e', body: { commit_sha: A }, fetchImpl: busy.fetchImpl, wait: noWait }),
+    assert.deepEqual(await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl: busy.fetchImpl, wait: noWait }),
       { state: 'refused', code: 'activation_run_in_progress', run_id: 'r0' });
     let clock = 0;
     const waiting = { run_id: 'r1', state: 'consent_pending', review: 'opened' };
     const slow = scriptedProxy([reply(202, { run_id: 'r1', attached: true, state: 'consent_pending' }),
       reply(200, waiting), reply(200, waiting), reply(200, waiting)]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { commit_sha: A }, fetchImpl: slow.fetchImpl,
+    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl: slow.fetchImpl,
       wait: async (ms) => { clock += ms; }, now: () => clock, pollMs: 10, waitMs: 25 });
     assert.equal(run.state, 'consent_pending');
     assert.equal(run.waited_out, true);
   });
 });
 
-test('parseActivateArgs: --through takes one sha and refuses --reconcile', () => {
-  assert.deepEqual(parseActivateArgs(['--through', C]), { throughSha: C, reconcile: false, json: false });
-  assert.deepEqual(parseActivateArgs(['--json', '--through', C.toUpperCase()]), { throughSha: C, reconcile: false, json: true });
-  assert.throws(() => parseActivateArgs(['--through', C, '--reconcile']), /cannot be combined with --reconcile/);
-  for (const argv of [['--through'], ['--through', 'abc'], ['--through', C, A], ['--through', C, '--through', C]]) {
+test('parseActivateArgs: --through takes one sha', () => {
+  assert.deepEqual(parseActivateArgs(['--through', C]), { throughSha: C, json: false });
+  assert.deepEqual(parseActivateArgs(['--json', '--through', C.toUpperCase()]), { throughSha: C, json: true });
+  for (const argv of [['--through', C, '--reconcile'], ['--through', C, '--auto'], ['--through'], ['--through', 'abc'], ['--through', C, A], ['--through', C, '--through', C]]) {
     assert.throws(() => parseActivateArgs(argv), /Usage: cynap-activate\.mjs/);
   }
 });
@@ -205,14 +204,6 @@ test('activateThrough: accepted follows the exact grant; consent outcomes and fa
   const waiting = await activateThrough({ slug: 'cynap-e2e', throughSha: C, followGrantImpl: neverFollow,
     follow: async () => ({ run_id: 'r1', state: 'consent_pending', waited_out: true }) });
   assert.equal(waiting.state, 'consent_pending');
-});
-
-test('activateThrough: a range of one on the test org settles like a single commit', async () => {
-  const report = await activateThrough({ slug: 'cynap-e2e', throughSha: C,
-    settle: async ({ commitSha }) => ({ ok: true, state: 'activated', commit_sha: commitSha }),
-    follow: async () => ({ state: 'activated', step_up: 'automatic' }),
-    followGrantImpl: async () => { throw new Error('no grant for an automatic single'); } });
-  assert.deepEqual(report, { state: 'completed', through: C, members: [{ sha: C, position: 0, outcome: 'activated' }] });
 });
 
 test('runThroughFlow previews handler members in chain order and stops at the first non-pass', async () => {

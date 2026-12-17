@@ -15,7 +15,7 @@ import { formatRefusal, PLUGIN_OUTDATED_EXIT_CODE, unwrapToolEnvelope } from '..
 import { isProxyUnreachableError, mcpCall, resolveOrgSlug } from '../lib/workspace-sync.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
 
-const USAGE = 'Usage: cynap-activate.mjs <64-character-commit-sha> [--reconcile] [--auto] [--json]\n       cynap-activate.mjs --through <64-character-commit-sha> [--json]';
+const USAGE = 'Usage: cynap-activate.mjs <64-character-commit-sha> [--auto] [--json]\n       cynap-activate.mjs --through <64-character-commit-sha> [--json]';
 const SHA = /^[a-f0-9]{64}$/i;
 
 /** One commit by sha, or `--through <sha>`: one Owner approval for the pending chain up to it. */
@@ -24,8 +24,7 @@ export function parseActivateArgs(argv) {
   const throughAt = argv.indexOf('--through');
   const throughSha = throughAt === -1 ? undefined : argv[throughAt + 1];
   const rest = argv.filter((_, i) => i !== throughAt && (throughAt === -1 || i !== throughAt + 1));
-  const flags = ['--reconcile', '--json', '--auto'];
-  const reconcile = rest.includes('--reconcile');
+  const flags = ['--json', '--auto'];
   const json = rest.includes('--json');
   const auto = rest.includes('--auto');
   const positional = rest.filter((arg) => !flags.includes(arg));
@@ -34,18 +33,17 @@ export function parseActivateArgs(argv) {
     throw new Error(USAGE);
   }
   if (throughAt !== -1) {
-    if (reconcile) throw new Error('cynap-activate: --through cannot be combined with --reconcile; reconcile one commit at a time.');
     if (auto) throw new Error(USAGE);
     if (positional.length !== 0 || !SHA.test(throughSha ?? '')) throw new Error(USAGE);
-    return { throughSha: throughSha.toLowerCase(), reconcile: false, json };
+    return { throughSha: throughSha.toLowerCase(), json };
   }
   if (positional.length !== 1 || !SHA.test(positional[0])) throw new Error(USAGE);
-  return { commitSha: positional[0], reconcile, json, auto };
+  return { commitSha: positional[0], json, auto };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** How long to follow an `activating` answer on the chain, and then wait for readiness. Readiness
+/** How long to follow an activating commit on the chain, and then wait for readiness. Readiness
  * waits for the post-deploy projection (live lag p50 15.6 s, max 43.4 s); each read is one short
  * workspace_status call, never a request held open on the 29 s gateway path. */
 export const ACTIVATION_SETTLE_MS = 10 * 60 * 1000;
@@ -118,37 +116,14 @@ const consentPending = (run, sha) => ({ state: 'consent_pending', commit_sha: sh
   message: 'the Owner has not answered yet; re-run the same /cynap-activate to keep following this request' });
 
 /**
- * Start the proxy's activation run for one commit and render its typed outcome. The proxy owns
- * every deadline; the CLI reads the run with short calls and derives nothing from timing.
- */
-export async function activate({ slug, commitSha, witness = false, reconcile = false, fetchImpl = fetch,
-  settle = settleActivation, follow = runActivation, onProgress = () => {} }) {
-  const run = await follow({ slug, fetchImpl, onProgress, body: {
-    commit_sha: commitSha,
-    ...(witness ? { witness: true } : {}),
-    ...(reconcile ? { reconcile_operator_edits: true } : {}),
-  } });
-  if (run.state === 'consent_pending') return consentPending(run, commitSha);
-  if (run.state !== 'activated' && run.state !== 'activating') return runRefusal(run, commitSha);
-  if (witness) return { result: run.result == null ? null : unwrapToolEnvelope(run.result), witness: run.witness ?? null };
-  const settled = await settle({ slug, commitSha, fetchImpl });
-  return run.step_up && settled && typeof settled === 'object' ? { ...settled, step_up: run.step_up } : settled;
-}
-
-/**
  * `--through`: one Owner approval for the pending chain up to `throughSha`, then follow the grant
- * until it completes, stops or expires. A range of one on the test org keeps the automatic step-up
- * and settles like a single commit.
+ * until it completes, stops or expires. The proxy owns every deadline; the CLI reads the run with
+ * short calls and derives nothing from timing.
  */
-export async function activateThrough({ slug, throughSha, fetchImpl = fetch, settle = settleActivation,
+export async function activateThrough({ slug, throughSha, fetchImpl = fetch,
   follow = runActivation, followGrantImpl = followGrant, onProgress = () => {}, onStep = () => {} }) {
   const run = await follow({ slug, fetchImpl, onProgress, body: { through_sha: throughSha } });
   if (run.state === 'consent_pending') return consentPending(run, throughSha);
-  if (run.state === 'activated' || run.state === 'activating') {
-    const settled = await settle({ slug, commitSha: throughSha, fetchImpl });
-    if (settled?.ok === false) return settled;
-    return chainReport({ through: throughSha, members: [throughSha], grant: { cursor: 1, status: 'completed' }, state: 'completed' });
-  }
   if (run.state !== 'accepted') return runRefusal(run, throughSha);
   const grant = await followGrantImpl({ slug, activationGrantId: run.activation_grant_id, fetchImpl, onStep });
   const state = grant.waited_out ? 'running' : grant.status;
@@ -163,9 +138,7 @@ export async function readActivationAction({ slug, commitSha, fetchImpl = fetch 
   if (status?.ok !== true) throw new Error('workspace status unavailable');
   const selected = status.pending?.find((item) => item.commit_sha === commitSha);
   if (!selected) throw new Error('commit is not pending in this workspace');
-  // The backend decides the entrance per Org; the plugin follows it, never decides.
   return { orgSlug: status.org_slug, nextAction: selected.next_action,
-    entrance: status.activation_entrance === 'grant' ? 'grant' : 'legacy',
     changesUrl: typeof status.changes_url === 'string' ? status.changes_url : null };
 }
 
@@ -305,23 +278,20 @@ export async function runThroughFlow({ slug, throughSha, chainReader = readPendi
   return activateFn({ slug, throughSha, onProgress: onRun, onStep });
 }
 
-/** Why `--auto` cannot proceed: the Org's entrance, or this commit's own next action. */
-function autoRefusal(entrance, kind) {
-  if (entrance !== 'grant') {
-    return "--auto applies only to an Org on the Changes-page entrance; this Org uses the Owner's browser step-up. Re-run without --auto.";
-  }
+/** Why `--auto` cannot proceed: this commit's own next action. */
+function autoRefusal(kind) {
   return kind ? `--auto cannot activate this commit: its next action is ${kind}. See /cynap-status.`
     : 'this commit is already activating. See /cynap-status.';
 }
 
-/** A pass is followed by a fresh status read before any owner step-up begins. */
-export async function runActivationFlow({ slug, commitSha, reconcile = false, auto = false,
-  statusReader = readActivationAction, previewRunner = runPreview, activateFn = activate,
+/** A pass is followed by a fresh status read before the Owner's approval is asked for. */
+export async function runActivationFlow({ slug, commitSha, auto = false,
+  statusReader = readActivationAction, previewRunner = runPreview,
   grantFn = runGrantActivation, grantChainFn = runGrantChain, onLink = () => {}, onProgress = () => {},
-  onRun = () => {}, onStep = () => {} }) {
+  onStep = () => {} }) {
   let passedPreview = false;
   for (let round = 0; round < 10; round += 1) {
-    const { orgSlug, nextAction, entrance, changesUrl } = await statusReader({ slug, commitSha });
+    const { orgSlug, nextAction, changesUrl } = await statusReader({ slug, commitSha });
     if (nextAction?.kind === 'handler_preview_required') {
       if (passedPreview) {
         throw new Error(`preview gate still requires a preview for the same commit ${commitSha} after a pass; stop and inspect the recorded verdict`);
@@ -331,16 +301,13 @@ export async function runActivationFlow({ slug, commitSha, reconcile = false, au
       passedPreview = true;
       continue;
     }
-    if (entrance === 'grant' && nextAction?.kind === 'step_up_and_activate') {
+    if (nextAction?.kind === 'step_up_and_activate') {
       return grantFn({ slug, commitSha, auto, changesUrl, onLink });
     }
-    if (auto && entrance === 'grant' && nextAction?.kind === 'blocked_by_chain') {
+    if (auto && nextAction?.kind === 'blocked_by_chain') {
       return grantChainFn({ slug, throughSha: commitSha, changesUrl, previewRunner, onProgress, onStep });
     }
-    if (auto) throw new Error(autoRefusal(entrance, nextAction?.kind));
-    if (nextAction?.kind === 'step_up_and_activate' || (reconcile && nextAction?.kind === 'baseline_required')) {
-      return activateFn({ slug, commitSha, reconcile, onProgress: onRun });
-    }
+    if (auto) throw new Error(autoRefusal(nextAction?.kind));
     return { next_action: nextAction, state: nextAction?.kind ?? 'unavailable' };
   }
   throw new Error('preview gate did not advance after ten status reads');
@@ -371,9 +338,9 @@ function notActivated(result) {
     result.state === undefined && result.status === undefined;
 }
 
-export function describeNotActivated(kind, commitSha) {
+export function describeNotActivated(kind) {
   const hint = kind === 'baseline_required'
-    ? `the live files this commit changes carry no provenance stamp. Re-run /cynap-activate ${commitSha} --reconcile to adopt them.`
+    ? 'the live files this commit changes carry no provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.'
     : kind === 'blocked_by_chain' ? 'an earlier pending commit must activate first; see /cynap-status.'
     : 'see /cynap-status for the next step.';
   return `not activated (${kind}): ${hint}\n`;
@@ -439,21 +406,18 @@ export async function main(argv = process.argv.slice(2)) {
     : `approve on the Changes page${url ? `: ${url}` : ''} — waiting for the Owner (up to ${GRANT_APPROVAL_WAIT_MS / 60000} minutes)\n`);
   const raw = args.throughSha
     ? await runThroughFlow({ slug, throughSha: args.throughSha, onProgress, onRun, onStep })
-    : await runActivationFlow({ slug, commitSha: args.commitSha, reconcile: args.reconcile, auto: args.auto, onLink,
-      onProgress, onRun, onStep });
+    : await runActivationFlow({ slug, commitSha: args.commitSha, auto: args.auto, onLink, onProgress, onStep });
   if (raw?.state === 'consent_pending') return printConsentPending(raw, json);
   if (Array.isArray(raw?.members) && typeof raw?.through === 'string') return printChain(safeChainReport(raw), json);
-  const commitSha = args.commitSha ?? args.throughSha;
   const result = operatorEffectOutput(raw);
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
   else if (result?.ok === false || result?.code) {
     process.stdout.write(formatRefusal(result, { command: 'cynap-activate' }));
   }
-  else if (notActivated(result)) process.stdout.write(describeNotActivated(result.next_action.kind, commitSha));
+  else if (notActivated(result)) process.stdout.write(describeNotActivated(result.next_action.kind));
   else {
     process.stdout.write(`${result?.state ?? result?.status ?? result?.nextAction ?? 'activation submitted'}${result?.message ? `: ${result.message}` : ''}\n`);
     if (result?.ready) process.stdout.write(`${describeReady(result.ready)}\n`);
-    if (result?.step_up === 'automatic') process.stdout.write('activated automatically on the test org (no browser step-up)\n');
     const action = result?.next_action;
     if (action?.command) process.stdout.write(`next: ${action.command}${action.reason ? ` — ${action.reason}` : ''}\n`);
     const url = result?.approval_url ?? result?.step_up_url ?? action?.approval_url;

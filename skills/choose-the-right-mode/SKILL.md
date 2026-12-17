@@ -139,15 +139,15 @@ exact commit, then activate. `human` = not operator-routable; stop, report the e
 you could not do, and continue the other draft work. Generated and unknown paths are refused.
 
 ¹ Only the additive schema set in `author-a-schema-change` is admitted. An
-existing live file without a provenance baseline may require
-`/cynap-activate <sha> --reconcile`; use it only on `baseline_required`.
+existing live file without a provenance baseline reports `baseline_required`;
+stop and hand off to platform on-call.
 ² Source deletion has no handler build effect, but still needs activation.
 ³ Editing or deleting an existing check must be separate from runtime changes;
 a newly created suite can accompany them. See `/cynap-checks`.
 ⁴ The surface build runs during push; owner approval still follows. See
 `author-a-surface`.
-⁵ `reconcile` means push then `/cynap-activate <sha> --reconcile` **only**
-when the next action reports `baseline_required` for unstamped live files.
+⁵ `reconcile` means push, then, when the next action reports `baseline_required`
+for unstamped live files, stop and hand off to platform on-call.
 
 ## Links
 

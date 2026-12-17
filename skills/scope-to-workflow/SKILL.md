@@ -14,7 +14,7 @@ instead of working around it.
 |---|---|---|
 | `workspace:read` | Read the org's workspace: state, files, history and drift, and pull Build Facts | `workspace_status`, `workspace_tree`, `workspace_get_file`, `workspace_get_commit`, `workspace_diff`, `workspace_log`, `workspace_receipts`, `workspace_drift`, `build_facts_query` |
 | `workspace:execute-preview` | Validate a change, build a Fixture render, commit, report check verdicts, discard a commit | `workspace_validate`, `workspace_surface_render_build`, `workspace_commit`, `checks_verdict_report`, `workspace_discard_commit` |
-| `workspace:file-activate` | Activate an accepted commit | `workspace_activate_commit`, `handler_upload` |
+| `workspace:file-activate` | Upload a handler bundle for an accepted commit. Activation itself: run `/cynap-activate` | `handler_upload` |
 | `workspace:file-activate` | Prepare the proof a Request proposal needs. Not on your tool list: run `/cynap-propose` | `workspace_prepare_commit_proof` |
 | `workspace:file-activate` | Rehearse a lifecycle and start a manual run | `cynap_simulated_lifecycle`, `automation_run_trigger` |
 | `workspace:read` + `workspace:request-claim` | Read App install eligibility and the exact approved receipt in an enrolled Org | `workspace_install_eligibility` |
@@ -34,9 +34,9 @@ Scope families:
 The usual operating seat holds `workspace:file-activate` together with
 `workspace:read-ops`.
 
-Two tools in the table are never called directly, whatever your scope. The plugin
+Two tools are never called directly, whatever your scope. The plugin
 mints a short-lived credential for each, uses it once and discards it:
 
-- `workspace_activate_commit`: run `/cynap-activate <commit-sha>`.
+- `workspace_activate_chain`: run `/cynap-activate <commit-sha>` or `/cynap-activate --through <commit-sha>`.
 - `workspace_prepare_commit_proof`: run `/cynap-propose <commit-sha> --request <number>`.
   It prepares the proof and proposes the commit on a claimed Request in one step.

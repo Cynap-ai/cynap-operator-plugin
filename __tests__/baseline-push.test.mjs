@@ -77,7 +77,7 @@ test('push --baseline sends only the intent and the pulled tip, then prints coun
     const printed = formatBaselineResult(result, 'https://app.cynap.ai');
     assert.match(printed, new RegExp(`baseline committed ${COMMIT}`));
     assert.match(printed, /approve on the portal Changes page: https:\/\/app\.cynap\.ai\/cynap-e2e\/settings\/operators/);
-    assert.match(printed, /first checkpoint only; drift is repaired with \/cynap-activate --reconcile/);
+    assert.match(printed, /first checkpoint only; drift \(baseline_required\) goes to platform on-call/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

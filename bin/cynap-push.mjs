@@ -491,7 +491,7 @@ export async function main(argv = process.argv.slice(2), { cwd, fetchImpl } = {}
     for (const warning of result.surfaceWarnings) process.stdout.write(`${formatSurfaceWarning(warning)}\n`);
     if (result.customerAiConfigMissing.length > 0) process.stdout.write(`${formatCustomerAiConfigWarning(result.customerAiConfigMissing)}\n`);
     if (result.nextAction?.command) process.stdout.write(`next: ${result.nextAction.command}${result.nextAction.reason ? ` — ${result.nextAction.reason}` : ''}\n`);
-    if (result.nextAction?.kind === 'baseline_required') process.stdout.write('This commit needs /cynap-activate --reconcile before activation (not /cynap-push --baseline, which is the first checkpoint only).\n');
+    if (result.nextAction?.kind === 'baseline_required') process.stdout.write('This commit needs a provenance baseline the Changes page cannot adopt yet: stop and hand off to platform on-call (not /cynap-push --baseline, which is the first checkpoint only).\n');
     if (result.nextAction?.kind === 'handler_preview_required') process.stdout.write(`Preview the handler before activation: /cynap-preview <automation-id> ${result.commitSha}\n`);
   }
   return result;

@@ -48,8 +48,7 @@ means preview admission is closed; the commit itself can be valid, but it
 blocks the strictly ordered chain. Stop and report the commit SHA and refusal
 instead of retrying. If the chain is frozen, a platform admin must unfreeze
 it; there is no operator unfreeze route. A `baseline_required` next action
-uses `/cynap-activate <commit-sha> --reconcile`, only after checking the live
-provenance gap.
+has no operator repair yet: stop and hand off to platform on-call.
 
 An existing check edit bundled with a runtime change fails
 `gate_change_not_alone`. A managed path without a pending exact-path

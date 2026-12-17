@@ -121,7 +121,7 @@ Two outcomes are not success:
   and prints `/cynap-status --baseline <request-id>`; do not re-send. Report it to Cynap if it persists.
 
 A baseline is a bootstrap, never a drift repair. When `next_action.kind` is `baseline_required`, the
-repair is `/cynap-activate <sha> --reconcile`, not `--baseline`. Against a server that predates the
+answer is not `--baseline`: stop and hand off to platform on-call. Against a server that predates the
 intent, the command prints a version-skew message and sends nothing else.
 
 ## Usage

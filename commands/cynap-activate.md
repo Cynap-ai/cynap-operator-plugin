@@ -1,6 +1,6 @@
 ---
 description: Request owner step-up and activate an accepted Cynap workspace commit.
-argument-hint: "<commit-sha> [--reconcile] [--auto] | --through <commit-sha>"
+argument-hint: "<commit-sha> [--auto] | --through <commit-sha>"
 ---
 
 # /cynap-activate
@@ -18,19 +18,18 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" $ARGUMENTS
 Run this when the work is ready; do not ask in chat first. The owner's browser step-up is the approval, so
 run it and tell the human the step-up is waiting. See the lifecycle rule in `platform-invariants`.
 
-**Changes-page Orgs.** When `workspace_status` reports `activation_entrance: "grant"`,
-the Owner approves on the Changes page instead (`changes_url`). The command prints that link and
-waits up to 15 minutes for the commit to start activating, then follows it like any activation; it
-never opens a step-up for such an Org. `grant_approval_pending` means the Owner has not approved yet:
+**The Owner approves on the Changes page** (`changes_url`) for every Org. The command prints that
+link and waits up to 15 minutes for the commit to start activating, then follows it like any
+activation. `grant_approval_pending` means the Owner has not approved yet:
 tell them the link, do not re-run in a loop. `--auto` is for the platform test Org only: the
 portal accepts the pending prefix as its seeded Owner persona, or refuses with
 `automatic_grant_refused` and a reason. When earlier commits are still pending (`blocked_by_chain`),
 `--auto <tip>` makes one grant for the whole chain up to that commit, oldest first, and reports it
-like `--through`. A legacy-entrance Org refuses `--auto` locally.
+like `--through`.
 
-The local proxy opens the owner PKCE approval page, then uses the resulting
-single-use purpose credential for exactly one `workspace_activate_commit` call.
-Do not use device approval or call `workspace_activate_commit` directly.
+For `--through`, the local proxy opens the Owner's PKCE consent page for one activation grant and
+then calls `workspace_activate_chain` with it. Do not use device approval or call
+`workspace_activate_chain` directly.
 
 The proxy runs the activation in the background and the command follows it with short reads, so
 a dropped local connection does not end it: a connection error is retried up to three times within
@@ -101,18 +100,11 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" --through <commit-sha> [--js
   `completed`, `stopped` or `expired`. `stopped` and `expired` exit non-zero and name where it
   stopped and which commits are still pending.
 - `--json` prints `{state, through, members:[{sha, position, outcome}], stopped?:{at_position, reason, remaining:[sha]}}`.
-- `--through` cannot be combined with `--reconcile`.
 
-## `--reconcile` (rare, opt-in)
+## `baseline_required`
 
-Add `--reconcile` only when `next_action.kind` is `baseline_required` because the live files
-carry no provenance stamp. It adopts those live files and overwrites them with the commit's
-content. It still requires the owner step-up and the single-use purpose credential, exactly as
-without the flag. Never use it for any other `next_action`.
-
-```sh
-node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" <commit-sha> --reconcile
-```
+When `next_action.kind` is `baseline_required`, the live files this commit changes carry no
+provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.
 
 ## Criterion report
 

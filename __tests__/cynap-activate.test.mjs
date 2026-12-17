@@ -7,15 +7,14 @@ import {
 
 const SHA = 'c'.repeat(64);
 
-test('parseActivateArgs: --reconcile sets reconcile, its absence leaves it false', () => {
-  assert.deepEqual(parseActivateArgs([SHA]), { commitSha: SHA, reconcile: false, json: false, auto: false });
-  assert.deepEqual(parseActivateArgs([SHA, '--reconcile']), { commitSha: SHA, reconcile: true, json: false, auto: false });
-  assert.deepEqual(parseActivateArgs(['--reconcile', SHA]), { commitSha: SHA, reconcile: true, json: false, auto: false });
-  assert.deepEqual(parseActivateArgs([SHA, '--json']), { commitSha: SHA, reconcile: false, json: true, auto: false });
+test('parseActivateArgs: one sha, with optional --json and --auto', () => {
+  assert.deepEqual(parseActivateArgs([SHA]), { commitSha: SHA, json: false, auto: false });
+  assert.deepEqual(parseActivateArgs([SHA, '--json']), { commitSha: SHA, json: true, auto: false });
+  assert.deepEqual(parseActivateArgs(['--auto', SHA]), { commitSha: SHA, json: false, auto: true });
 });
 
 test('parseActivateArgs: refuses unknown flags, duplicates and a missing sha', () => {
-  for (const argv of [[], ['--reconcile'], [SHA, '--force'], [SHA, '--reconcile', '--reconcile'], [SHA, SHA]]) {
+  for (const argv of [[], ['--reconcile'], [SHA, '--reconcile'], [SHA, '--force'], [SHA, '--json', '--json'], [SHA, SHA]]) {
     assert.throws(() => parseActivateArgs(argv), /Usage: cynap-activate\.mjs/);
   }
 });
@@ -31,7 +30,7 @@ test('readActivationAction selects the committed SHA from workspace_status', asy
     return { ok: true, json: async () => ({ result: { content: [{ type: 'text', text: JSON.stringify(status) }] } }) };
   };
   assert.deepEqual(await readActivationAction({ slug: 'cynap-e2e', commitSha: SHA, fetchImpl }),
-    { orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, entrance: 'legacy', changesUrl: null });
+    { orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, changesUrl: null });
 });
 
 test('handler_preview_required previews the commit, then rechecks status before owner step-up', async () => {
@@ -45,8 +44,8 @@ test('handler_preview_required previews the commit, then rechecks status before 
   };
   const result = await runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, statusReader,
     previewRunner: async (args) => { calls.push('preview'); assert.equal(args.commitSha, SHA); return { status: 'pass' }; },
-    activateFn: async () => { calls.push('activate'); return { activated: true }; } });
-  assert.deepEqual(calls, ['status', 'preview', 'status', 'activate']);
+    grantFn: async () => { calls.push('grant'); return { activated: true }; } });
+  assert.deepEqual(calls, ['status', 'preview', 'status', 'grant']);
   assert.deepEqual(result, { activated: true });
 });
 
@@ -59,7 +58,7 @@ test('a pass that leaves the same preview gate stops after one status recheck', 
   await assert.rejects(runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA,
     statusReader: async () => { calls.push('status'); return { orgSlug: 'cynap-e2e', nextAction }; },
     previewRunner: async () => { calls.push('preview'); return { status: 'pass' }; },
-    activateFn: async () => { calls.push('activate'); },
+    grantFn: async () => { calls.push('grant'); },
   }), /preview gate still requires a preview.*same commit/);
   assert.deepEqual(calls, ['status', 'preview', 'status']);
 });
@@ -74,7 +73,7 @@ test('failed preview prints only its safe summary and never starts owner approva
       } }] } }),
     previewRunner: async () => ({ status: 'fail', failureCode: 'handler_runtime_error',
       operatorText: 'The candidate handler failed at runtime.', effectKinds: [{ kind: 'message', count: 1 }] }),
-    activateFn: async () => { calls.push('activate'); }, onProgress: (value) => progress.push(value),
+    grantFn: async () => { calls.push('grant'); }, onProgress: (value) => progress.push(value),
   });
   assert.equal(result.failureCode, 'handler_runtime_error');
   assert.deepEqual(progress, [result]);
@@ -94,12 +93,6 @@ test('activation output uses the same closed disclosure for progress and JSON', 
   for (const command of ['cynap-preview', 'cynap-activate']) {
     assert.ok(!formatRefusal(hostile, { command }).includes('private-recipient'));
   }
-});
-
-test('operatorEffectOutput keeps the step_up mode so --json shows how consent was given', async () => {
-  const { operatorEffectOutput } = await import('../lib/effect-disclosure.mjs');
-  assert.equal(operatorEffectOutput({ ok: true, state: 'activated', step_up: 'automatic' }).step_up, 'automatic');
-  assert.equal(operatorEffectOutput({ ok: true, step_up: 'something-else' }).step_up, undefined);
 });
 
 test('a free-text activation error reaches the user instead of request_refused', async () => {
@@ -136,9 +129,9 @@ test('an error thrown before any refusal names its cause instead of a bare activ
 
 test('a next action instead of an activation says nothing was activated', async () => {
   const { describeNotActivated } = await import('../bin/cynap-activate.mjs');
-  assert.equal(describeNotActivated('baseline_required', 'a'.repeat(64)),
-    `not activated (baseline_required): the live files this commit changes carry no provenance stamp. Re-run /cynap-activate ${'a'.repeat(64)} --reconcile to adopt them.\n`);
-  assert.match(describeNotActivated('blocked_by_chain', 'x'), /^not activated \(blocked_by_chain\): an earlier pending commit/);
+  assert.equal(describeNotActivated('baseline_required'),
+    'not activated (baseline_required): the live files this commit changes carry no provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.\n');
+  assert.match(describeNotActivated('blocked_by_chain'), /^not activated \(blocked_by_chain\): an earlier pending commit/);
 });
 
 // ── the outcome is typed by the proxy, success read from the chain, readiness from the marker ──
@@ -206,51 +199,30 @@ test('settleActivation: a recorded failure names its code; an unsettled commit i
   assert.deepEqual(unknown, { ok: false, code: 'activation_outcome_unknown', commit_sha: SHA });
 });
 
-test('activate renders the run outcome and derives nothing from timing', async () => {
-  const { activate } = await import('../bin/cynap-activate.mjs');
-  const runIs = (run) => async ({ body }) => { assert.equal(body.commit_sha, SHA); return run; };
-  const neverSettle = async () => { throw new Error('a consent outcome must not read the chain'); };
-  assert.deepEqual(await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ state: 'consent_expired' }) }), { ok: false, code: 'consent_expired', commit_sha: SHA });
-  assert.deepEqual(await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ state: 'consent_denied' }) }), { ok: false, code: 'consent_denied', commit_sha: SHA });
-  assert.deepEqual(await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ state: 'replayed' }) }), { ok: false, code: 'activation_credential_replayed', commit_sha: SHA });
-  const failed = await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ state: 'failed', reason: 'checks_failed',
-      result: { result: { structuredContent: { ok: false, code: 'checks_failed' } } } }) });
+test('activateThrough renders a run that activated nothing as a typed refusal', async () => {
+  const { activateThrough } = await import('../bin/cynap-activate.mjs');
+  const runIs = (run) => async ({ body }) => { assert.equal(body.through_sha, SHA); return run; };
+  const noGrant = async () => { throw new Error('a refused run must not follow a grant'); };
+  const through = (run) => activateThrough({ slug: 'cynap-e2e', throughSha: SHA, follow: runIs(run), followGrantImpl: noGrant });
+  assert.deepEqual(await through({ state: 'consent_expired' }), { ok: false, code: 'consent_expired', commit_sha: SHA });
+  assert.deepEqual(await through({ state: 'consent_denied' }), { ok: false, code: 'consent_denied', commit_sha: SHA });
+  assert.deepEqual(await through({ state: 'replayed' }), { ok: false, code: 'activation_credential_replayed', commit_sha: SHA });
+  const failed = await through({ state: 'failed', reason: 'checks_failed',
+    result: { result: { structuredContent: { ok: false, code: 'checks_failed' } } } });
   assert.equal(failed.code, 'checks_failed');
-  const restarted = await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ run_id: 'r1', state: 'failed', reason: 'proxy_restarted' }) });
-  assert.deepEqual(restarted, { ok: false, code: 'proxy_restarted', run_id: 'r1' });
-  const settled = await activate({ slug: 'cynap-e2e', commitSha: SHA,
-    settle: async () => ({ ok: true, state: 'activated', commit_sha: SHA, ready: 'yes' }),
-    follow: runIs({ state: 'activating', reason: 'http_504', result: null, step_up: 'browser' }) });
-  assert.deepEqual(settled, { ok: true, state: 'activated', commit_sha: SHA, ready: 'yes', step_up: 'browser' });
-  const refused = await activate({ slug: 'cynap-e2e', commitSha: SHA, settle: neverSettle,
-    follow: runIs({ state: 'refused', code: 'activation_run_in_progress', run_id: 'r2' }) });
-  assert.deepEqual(refused, { ok: false, code: 'activation_run_in_progress' });
+  assert.deepEqual(await through({ run_id: 'r1', state: 'failed', reason: 'proxy_restarted' }),
+    { ok: false, code: 'proxy_restarted', run_id: 'r1' });
+  assert.deepEqual(await through({ state: 'refused', code: 'activation_run_in_progress', run_id: 'r2' }),
+    { ok: false, code: 'activation_run_in_progress' });
 });
 
-test('activate: a run still waiting for the Owner is consent_pending, never failed', async () => {
-  const { activate } = await import('../bin/cynap-activate.mjs');
-  const result = await activate({ slug: 'cynap-e2e', commitSha: SHA,
-    settle: async () => { throw new Error('must not settle'); },
+test('activateThrough: a run still waiting for the Owner is consent_pending, never failed', async () => {
+  const { activateThrough } = await import('../bin/cynap-activate.mjs');
+  const result = await activateThrough({ slug: 'cynap-e2e', throughSha: SHA,
+    followGrantImpl: async () => { throw new Error('must not follow'); },
     follow: async () => ({ run_id: 'r1', state: 'consent_pending', review: 'opened', waited_out: true }) });
   assert.equal(result.state, 'consent_pending');
   assert.equal(result.run_id, 'r1');
   assert.equal(result.ok, undefined);
   assert.equal(result.code, undefined);
 });
-
-test('activate: the release-journey witness still returns {result, witness} for one commit', async () => {
-  const { activate } = await import('../bin/cynap-activate.mjs');
-  const result = await activate({ slug: 'cynap-e2e', commitSha: SHA, witness: true,
-    settle: async () => { throw new Error('a witness run is not settled'); },
-    follow: async ({ body }) => {
-      assert.equal(body.witness, true);
-      return { state: 'activated', result: { result: { structuredContent: { ok: true } } }, witness: { replay: { refused: true } } };
-    } });
-  assert.deepEqual(result, { result: { ok: true }, witness: { replay: { refused: true } } });
-});
-

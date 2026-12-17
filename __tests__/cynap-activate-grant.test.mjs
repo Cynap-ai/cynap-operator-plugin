@@ -1,4 +1,4 @@
-// /cynap-activate on an Org the backend put on the Changes-page entrance.
+// /cynap-activate: every Org activates through the Owner's grant on the Changes page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -22,39 +22,35 @@ test('parseActivateArgs accepts --auto once', () => {
   assert.throws(() => parseActivateArgs([SHA, '--auto', '--auto']), /Usage/);
 });
 
-test('readActivationAction follows the backend entrance field', async () => {
+test('readActivationAction reads the selected commit and the Changes link', async () => {
   const fetchImpl = statusFetch([{ ok: true, org_slug: 'cynap-e2e', activation_entrance: 'grant', changes_url: URL,
     pending: [{ commit_sha: SHA, next_action: { kind: 'step_up_and_activate' } }] }]);
   assert.deepEqual(await readActivationAction({ slug: 'cynap-e2e', commitSha: SHA, fetchImpl }),
-    { orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, entrance: 'grant', changesUrl: URL });
+    { orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, changesUrl: URL });
 });
 
-test('a grant Org never reaches the legacy step-up', async () => {
-  let legacy = 0;
+test('an activatable commit goes to the grant, with --auto and the Changes link', async () => {
   const calls = [];
   const result = await runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, auto: true,
-    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, entrance: 'grant', changesUrl: URL }),
-    activateFn: async () => { legacy += 1; return {}; },
+    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction: { kind: 'step_up_and_activate' }, changesUrl: URL }),
     grantFn: async (args) => { calls.push(args); return { ok: true, state: 'activated' }; } });
-  assert.equal(legacy, 0);
   assert.deepEqual(result, { ok: true, state: 'activated' });
   assert.equal(calls[0].auto, true);
   assert.equal(calls[0].changesUrl, URL);
 });
 
-test('--auto is refused on a legacy-entrance Org', async () => {
-  await assert.rejects(runActivationFlow({ slug: 'acme', commitSha: SHA, auto: true,
-    statusReader: async () => ({ orgSlug: 'acme', nextAction: { kind: 'step_up_and_activate' }, entrance: 'legacy', changesUrl: null }),
-    activateFn: async () => assert.fail('legacy activation must not start') }),
-  /--auto applies only to an Org on the Changes-page entrance; this Org uses the Owner's browser step-up/);
+test('baseline_required is reported as the next action, never activated', async () => {
+  const result = await runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA,
+    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction: { kind: 'baseline_required' }, changesUrl: URL }),
+    grantFn: async () => assert.fail('a baseline_required commit must not open a grant') });
+  assert.deepEqual(result, { next_action: { kind: 'baseline_required' }, state: 'baseline_required' });
 });
 
-test('--auto on a Changes-page Org names the next action it cannot act on, never the entrance', async () => {
+test('--auto names the next action it cannot act on', async () => {
   const refuse = (nextAction) => runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, auto: true,
-    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction, entrance: 'grant', changesUrl: URL }),
-    activateFn: async () => assert.fail('legacy activation must not start') });
-  await assert.rejects(refuse({ kind: 'baseline_required' }),
-    (error) => /next action is baseline_required/.test(error.message) && !/entrance/.test(error.message));
+    statusReader: async () => ({ orgSlug: 'cynap-e2e', nextAction, changesUrl: URL }),
+    grantFn: async () => assert.fail('no grant for this next action') });
+  await assert.rejects(refuse({ kind: 'baseline_required' }), /next action is baseline_required/);
   await assert.rejects(refuse(null), /already activating/);
 });
 
@@ -71,7 +67,6 @@ test('--auto on a tip blocked by the chain makes one grant covering both pending
   const follows = [];
   const result = await runActivationFlow({ slug: 'cynap-e2e', commitSha: SHA, auto: true,
     statusReader: (args) => readActivationAction({ ...args, fetchImpl: statusFetch([chainStatus({ kind: 'step_up_and_activate' })]) }),
-    activateFn: async () => assert.fail('legacy activation must not start'),
     grantFn: async () => assert.fail('a chain is not a single-commit grant'),
     grantChainFn: (args) => runGrantChain({ ...args, chainReader: chainReaderFor({ kind: 'step_up_and_activate' }),
       acceptFn: async (input) => { accepts.push(input); return { ok: true, activation_grant_id: 'g-1', shas: [OLD, SHA] }; },

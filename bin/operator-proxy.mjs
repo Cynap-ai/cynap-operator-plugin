@@ -1697,19 +1697,19 @@ export const AUTO_CONSENT_TIMEOUT_MS = 15 * 60 * 1000;
 
 // Every hop after consent has an explicit bound. The CLI never holds a request open across the
 // consent: POST /activate answers 202 with a run id at once and the CLI polls the run.
-/** The code-for-credential exchange and the automatic step-up request. */
+/** The code-for-credential exchange and the portal notice and grant requests. */
 export const TOKEN_EXCHANGE_TIMEOUT_MS = 30_000;
-/** The workspace_activate_commit call. API Gateway answers within 29 s; a longer activation
- * returns `activation_pending` and finishes server-side. */
+/** One activation-chain MCP call. API Gateway answers within 29 s; this is the client-side
+ * bound on top of it. */
 export const ACTIVATION_CALL_TIMEOUT_MS = 45_000;
 const ACTIVATION_OUTCOME_MARGIN_MS = 15_000;
 
 /** The closed set of terminal answers an activation run gives. `consent_*` follow RFC 8628's
- * `expired_token` / `access_denied` split: nobody answered is not somebody said no. `activating`
- * and `activated` keep their single-commit meanings; `accepted` is a chain grant the server now
- * runs, and `replayed` is a grant credential someone else already presented. */
+ * `expired_token` / `access_denied` split: nobody answered is not somebody said no. `accepted` is
+ * a chain grant the server now runs, and `replayed` is a grant credential someone else already
+ * presented. */
 export const ACTIVATION_OUTCOMES = Object.freeze([
-  'consent_expired', 'consent_denied', 'activating', 'activated', 'accepted', 'replayed', 'failed',
+  'consent_expired', 'consent_denied', 'accepted', 'replayed', 'failed',
 ]);
 
 const consentError = (outcome, message) => Object.assign(new Error(message), { consentOutcome: outcome });
@@ -2522,14 +2522,10 @@ export async function pkceLoopbackLogin({
   out = process.stderr,
   timeoutMs = AUTO_CONSENT_TIMEOUT_MS,
   requestKind = 'login',
-  commitSha,
   throughSha,
   noticeId,
   onOpened,
 }) {
-  if (requestKind === 'activation' && !/^[a-f0-9]{64}$/i.test(commitSha ?? '')) {
-    throw new Error('activation PKCE requires a 64-character commit sha');
-  }
   if (requestKind === 'activation_chain' && !/^[a-f0-9]{64}$/i.test(throughSha ?? '')) {
     throw new Error('activation chain PKCE requires a 64-character through sha');
   }
@@ -2545,10 +2541,9 @@ export async function pkceLoopbackLogin({
   authUrl.searchParams.set('code_challenge_method', 'S256');
   authUrl.searchParams.set('state', state);
   authUrl.searchParams.set('org', orgSlug);
-  if (requestKind === 'activation' || requestKind === 'activation_chain') {
+  if (requestKind === 'activation_chain') {
     authUrl.searchParams.set('request_kind', requestKind);
-    if (requestKind === 'activation') authUrl.searchParams.set('commit_sha', commitSha);
-    else authUrl.searchParams.set('through_sha', throughSha);
+    authUrl.searchParams.set('through_sha', throughSha);
     // The owner step-up notice this consent retracts when it is answered.
     if (typeof noticeId === 'string' && NOTICE_ID.test(noticeId)) authUrl.searchParams.set('notice_id', noticeId);
   }
@@ -2590,7 +2585,6 @@ export async function pkceLoopbackLogin({
   };
 }
 
-const AUTOMATIC_STEP_UP_HINT_SLUG = 'cynap-e2e';
 const NOTICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -2626,13 +2620,6 @@ function upstreamReason(body) {
 }
 
 /**
- * Ask the portal for an automatic activation step-up (the platform test org only). The server
- * decides: `200` carries the purpose credential, and ONLY an explicit
- * `403 browser_step_up_required` means "use the browser consent" (returns null). Anything else
- * (401, 429, 5xx, network error) throws, so a broken automatic path is loud and never degrades
- * into a silent browser click.
- */
-/**
  * An activation failure the CLI can render. `code` (and `failureCode`, when known) are short
  * identifiers that survive the CLI's output filter; `message` is prose for proxy.log only.
  */
@@ -2647,47 +2634,6 @@ export class ActivationError extends Error {
 /** The upstream `error` field when it is a plain identifier, else undefined. */
 function upstreamErrorCode(body) {
   return typeof body?.error === 'string' && /^[a-z0-9_]{1,64}$/.test(body.error) ? body.error : undefined;
-}
-
-export async function requestAutomaticStepUp({ mintHost, commitSha, getAuthHeaders, pluginVersion, fetchImpl = fetch }) {
-  const authHeaders = getAuthHeaders();
-  if (!authHeaders || Object.keys(authHeaders).length === 0) {
-    throw new ActivationError('not_connected', 'No operator credential available — run /cynap-connect first.');
-  }
-  const res = await fetchImpl(`${mintHost}/api/auth/operator-cli/activation-step-up`, {
-    method: 'POST',
-    headers: upstreamHeaders(pluginVersion, {
-      'Content-Type': 'application/json',
-      ...authHeaders,
-      ...stagingProtectionBypassHeaders(),
-    }),
-    body: JSON.stringify({ commit_sha: commitSha }),
-    signal: AbortSignal.timeout(TOKEN_EXCHANGE_TIMEOUT_MS),
-  });
-  if (res.status === 403) {
-    const body = await res.json().catch(() => null);
-    if (body?.error === 'browser_step_up_required') return null;
-    throw new ActivationError(
-      'automatic_step_up_refused',
-      `automatic activation step-up refused: 403 ${body?.error ?? ''}`.trim(),
-      upstreamErrorCode(body)
-    );
-  }
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    let body = null;
-    try { body = JSON.parse(text); } catch { body = null; }
-    throw new ActivationError(
-      'automatic_step_up_failed',
-      `automatic activation step-up failed: ${res.status} ${text.slice(0, 300)}`.trim(),
-      upstreamErrorCode(body) ?? `http_${res.status}`
-    );
-  }
-  const data = await res.json();
-  if (typeof data?.credential !== 'string' || data.credential.length === 0) {
-    throw new ActivationError('automatic_step_up_failed', 'automatic activation step-up returned no credential', 'no_credential');
-  }
-  return { credential: data.credential };
 }
 
 /**
@@ -2716,133 +2662,6 @@ export async function requestAutomaticGrant({ mintHost, throughSha, getAuthHeade
   });
   const body = await res.json().catch(() => null);
   return { status: res.status, body: body ?? { error: `http_${res.status}` } };
-}
-
-/**
- * Complete the owner step-up without ever placing the five-minute purpose
- * credential in a file or the long-lived token cache. The portal owns the
- * binding (commit + generation) at approval; this proxy only presents it and
- * immediately uses the returned credential for the one allowed MCP call.
- */
-export async function activateCommitWithStepUp({
-  mintHost,
-  mcpHost,
-  mcpPath,
-  orgSlug,
-  commitSha,
-  pluginVersion,
-  witness = false,
-  reconcile = false,
-  login = pkceLoopbackLogin,
-  getAuthHeaders,
-  automaticStepUp = requestAutomaticStepUp,
-  stepUpNotice = requestStepUpNotice,
-  fetchImpl = fetch,
-  out = process.stderr,
-  callTimeoutMs = ACTIVATION_CALL_TIMEOUT_MS,
-  // resolves once every member's review is ready, before any page opens.
-  awaitReady = null,
-  onOpened,
-}) {
-  if (!/^[a-f0-9]{64}$/i.test(commitSha ?? '')) {
-    throw new ActivationError('invalid_commit_sha', 'activation requires a 64-character commit sha');
-  }
-  // The server decides whether this org's step-up is automatic; callers without a credential
-  // seam (unit-level) go straight to the browser consent.
-  // `orgSlug === 'cynap-e2e'` is a local hint only (it saves every other org a pointless round
-  // trip); the server's allowlist is the authority.
-  const automatic =
-    typeof getAuthHeaders === 'function' && orgSlug === AUTOMATIC_STEP_UP_HINT_SLUG
-      ? await automaticStepUp({ mintHost, commitSha, getAuthHeaders, pluginVersion, fetchImpl })
-      : null;
-  const stepUp = automatic ? 'automatic' : 'browser';
-  if (!automatic && typeof awaitReady === 'function') await awaitReady([commitSha]);
-  // A browser step-up waits on an Owner: tell them, and say whether that worked.
-  const noticeId = automatic ? undefined : randomUUID();
-  if (noticeId) {
-    const notice = await stepUpNotice({ mintHost, commitSha, noticeId, getAuthHeaders, pluginVersion, fetchImpl });
-    out.write(notice.notified
-      ? `[operator-proxy] The org's Owners were notified in Cynap that this approval is waiting (up to ${Math.round(AUTO_CONSENT_TIMEOUT_MS / 60000)} minutes).\n`
-      : `[operator-proxy] The org's Owners were NOT notified (${notice.reason}). Tell an Owner this approval is waiting.\n`);
-  }
-  let credential;
-  try {
-    ({ credential } = automatic
-      ? automatic
-      : await login({
-          mintHost,
-          orgSlug,
-          pluginVersion,
-          requestKind: 'activation',
-          commitSha,
-          noticeId,
-          onOpened,
-          out,
-        }));
-  } catch (error) {
-    if (error?.consentOutcome) throw new ActivationError(error.consentOutcome, error.message);
-    if (typeof error?.oauthError === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(error.oauthError)) {
-      throw new ActivationError(error.oauthError, error.oauthErrorDescription ?? error.message);
-    }
-    throw error;
-  }
-  if (!credential) throw new Error('activation PKCE exchange returned no credential');
-  const callWithPurposeCredential = async (name, args) => {
-    const response = await fetchImpl(`${mcpHost}${mcpPath}`, {
-      method: 'POST',
-      headers: upstreamHeaders(pluginVersion, {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        Authorization: `Bearer ${credential}`,
-      }),
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 'cynap-operator-activate',
-        method: 'tools/call',
-        params: { name, arguments: args },
-      }),
-      signal: AbortSignal.timeout(callTimeoutMs),
-    });
-    return { status: response.status, ok: response.ok, text: await readUpstreamResponseText(response) };
-  };
-  // `reconcile_operator_edits` is the ONLY optional arg, and is present only when the operator
-  // asked for it: every other argument stays exactly {commit_sha}.
-  let activation;
-  try {
-    activation = await callWithPurposeCredential(
-      'workspace_activate_commit',
-      reconcile ? { commit_sha: commitSha, reconcile_operator_edits: true } : { commit_sha: commitSha }
-    );
-  } catch (error) {
-    // The call was sent; the server may be activating. The chain, not this proxy, settles it.
-    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-      return { body: null, witness: null, stepUp, outcome: 'activating', reason: 'activation_call_timeout' };
-    }
-    throw error;
-  }
-  if (GATEWAY_TIMEOUT_STATUSES.has(activation.status)) {
-    return { body: null, witness: null, stepUp, outcome: 'activating', reason: `http_${activation.status}` };
-  }
-  if (!activation.ok) {
-    throw new ActivationError('activation_failed', `workspace activation failed: ${activation.status}`, `http_${activation.status}`);
-  }
-  const answer = classifyActivationAnswer(activation.status, activation.text);
-  if (!witness) return { body: activation.text, witness: null, stepUp, ...answer };
-  // Release-journey witness (Spec A §9 → Spec D §8.2 leg 5). The purpose credential
-  // lives only in this function, so only this function can prove its limits: a
-  // second use must be refused, and so must any tool other than
-  // workspace_activate_commit. Opt-in, because both calls exist only to be refused.
-  const replay = await callWithPurposeCredential('workspace_activate_commit', { commit_sha: commitSha });
-  const foreignTool = await callWithPurposeCredential('workspace_status', {});
-  return {
-    body: activation.text,
-    stepUp,
-    ...answer,
-    witness: {
-      replay: summarizeToolAnswer(replay.status, replay.text),
-      foreignTool: summarizeToolAnswer(foreignTool.status, foreignTool.text),
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -3008,7 +2827,7 @@ function consentFailure(error) {
 /**
  * One Owner consent for a pending range through `throughSha`, then ONE
  * presentation of the five-minute `activate-chain` credential. The browser consent always applies
- * here, cynap-e2e included (§4.1.6): the automatic step-up never mints `activate-chain`.
+ * here, cynap-e2e included (§4.1.6).
  */
 export async function activateChainWithGrant({
   mintHost, mcpHost, mcpPath, orgSlug, throughSha, pluginVersion, readTool,
@@ -3091,31 +2910,22 @@ const RUN_ID = /^[a-f0-9]{32}$/;
 const ATTEMPT_ID = /^[a-f0-9]{32}$/;
 const RUN_TERMINAL = new Set(ACTIVATION_OUTCOMES);
 
-/** The POST /activate body, as a run request. Exactly one of `commit_sha` / `through_sha`; a
- * range never combines with `--reconcile` (§4.1.3) and the witness is single-commit only. */
+/** The POST /activate body, as a run request: the chain tip to activate through (`through_sha`)
+ * and an optional per-invocation `attempt_id`. */
 export function parseActivationRequest(payload) {
-  const commit = payload?.commit_sha;
-  const through = payload?.through_sha;
-  if ((commit === undefined) === (through === undefined)) throw new Error('exactly one of commit_sha or through_sha is required');
-  const sha = commit ?? through;
-  if (typeof sha !== 'string' || !SHA64.test(sha)) throw new Error('the sha must be 64 hex characters');
-  if (payload.reconcile_operator_edits !== undefined && typeof payload.reconcile_operator_edits !== 'boolean') {
-    throw new Error('reconcile_operator_edits must be a boolean');
-  }
-  const reconcile = payload.reconcile_operator_edits === true;
-  const witness = payload.witness === true;
-  if (through !== undefined && (reconcile || witness)) throw new Error('through_sha never combines with reconcile_operator_edits or witness');
+  const sha = payload?.through_sha;
+  if (typeof sha !== 'string' || !SHA64.test(sha)) throw new Error('through_sha must be 64 hex characters');
   const attempt = payload.attempt_id;
   if (attempt !== undefined && (typeof attempt !== 'string' || !ATTEMPT_ID.test(attempt))) {
     throw new Error('attempt_id must be 32 lowercase hex characters');
   }
-  return { kind: through !== undefined ? 'through' : 'commit', sha: sha.toLowerCase(), reconcile, witness,
+  return { sha: sha.toLowerCase(),
     ...(attempt !== undefined ? { attemptId: attempt } : {}) };
 }
 
 /** The request a run serves, as one comparable key: a second POST for the same key attaches. */
 export function activationRunKey(request) {
-  return JSON.stringify([request.kind, request.sha, request.reconcile === true, request.witness === true]);
+  return JSON.stringify([request.sha]);
 }
 
 /**
@@ -3168,7 +2978,7 @@ export function createActivationRunStore({ path = null, now = () => Date.now(), 
       const current = live();
       if (current) return current.key === key ? { run: current, attached: true } : { error: 'activation_run_in_progress', run: current };
       const runId = randomBytes(16).toString('hex');
-      const run = { run_id: runId, key, kind: request.kind, sha: request.sha, state: 'consent_pending', review: 'preparing', started_at: now(),
+      const run = { run_id: runId, key, sha: request.sha, state: 'consent_pending', review: 'preparing', started_at: now(),
         ...(request.attemptId ? { attempt_id: request.attemptId } : {}) };
       runs.set(runId, run);
       persist();
@@ -3229,28 +3039,6 @@ function structuredToolAnswer(text) {
     }
   }
   return { message, result, structured };
-}
-
-/** An upstream gateway timeout says nothing about the activation itself: it may still be running. */
-const GATEWAY_TIMEOUT_STATUSES = new Set([502, 503, 504]);
-
-/** The typed outcome of a workspace_activate_commit answer. */
-export function classifyActivationAnswer(httpStatus, text) {
-  const { message, structured } = structuredToolAnswer(text);
-  if (structured?.ok === true) return { outcome: 'activated' };
-  if (structured?.code === 'activation_pending') return { outcome: 'activating' };
-  const code = structured?.code ?? message?.error?.code ?? `http_${httpStatus}`;
-  return { outcome: 'failed', reason: String(code) };
-}
-
-/** A witness-sized summary of one tool answer: was it refused, and with which code.
- * Refused means an HTTP error, a JSON-RPC error, an `isError` result, or `ok: false`. */
-export function summarizeToolAnswer(httpStatus, text) {
-  const { message, result, structured } = structuredToolAnswer(text);
-  const code = structured?.code ?? message?.error?.code ?? null;
-  const refused =
-    httpStatus >= 400 || Boolean(message?.error) || result?.isError === true || structured?.ok === false;
-  return { httpStatus, refused, code };
 }
 
 /** A proof-preparation failure the CLI can render: identifiers only, never upstream prose. */
@@ -3393,11 +3181,7 @@ export async function deviceCodeLogin({
   out = process.stderr,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   now = () => Date.now(),
-  requestKind = 'login',
 }) {
-  if (requestKind === 'activation') {
-    throw new Error('device-code approval is refused for activation');
-  }
   const startRes = await fetchImpl(`${mintHost}/api/auth/operator-cli/device/code`, {
     method: 'POST',
     headers: upstreamHeaders(pluginVersion, { 'Content-Type': 'application/json', ...stagingProtectionBypassHeaders() }),
@@ -5453,45 +5237,20 @@ export async function main(argv = process.argv.slice(2)) {
         onReview,
         readCommit: async (sha) => (await readTool('workspace_get_commit', { sha })).structured,
       });
-      const single = async (commitSha) => {
-        const result = await activateCommitWithStepUp({
-          mintHost,
-          mcpHost,
-          mcpPath: UPSTREAM_MCP_PATH,
-          orgSlug: opts.orgSlug,
-          commitSha,
-          pluginVersion: opts.pluginVersion,
-          witness: request.witness,
-          reconcile: request.reconcile,
-          getAuthHeaders,
-          awaitReady,
-          onOpened,
-        });
-        return { state: result.outcome, step_up: result.stepUp, result: result.body,
-          ...(result.reason ? { reason: result.reason } : {}), ...(result.witness ? { witness: result.witness } : {}) };
-      };
-      let result;
-      if (request.kind === 'commit') {
-        result = await single(request.sha);
-      } else {
-        const range = await readChainRange({ readTool, throughSha: request.sha });
-        // §4.1.6: a range of one keeps today's automatic attempt on the test org.
-        result = range.shas.length === 1 && opts.orgSlug === AUTOMATIC_STEP_UP_HINT_SLUG
-          ? await single(range.shas[0])
-          : await activateChainWithGrant({
-            mintHost,
-            mcpHost,
-            mcpPath: UPSTREAM_MCP_PATH,
-            orgSlug: opts.orgSlug,
-            throughSha: request.sha,
-            pluginVersion: opts.pluginVersion,
-            readTool,
-            getAuthHeaders,
-            awaitReady,
-            onOpened,
-            range,
-          }).then(({ outcome, activationGrantId, ...rest }) => ({ state: outcome, activation_grant_id: activationGrantId, ...rest }));
-      }
+      const range = await readChainRange({ readTool, throughSha: request.sha });
+      const result = await activateChainWithGrant({
+        mintHost,
+        mcpHost,
+        mcpPath: UPSTREAM_MCP_PATH,
+        orgSlug: opts.orgSlug,
+        throughSha: request.sha,
+        pluginVersion: opts.pluginVersion,
+        readTool,
+        getAuthHeaders,
+        awaitReady,
+        onOpened,
+        range,
+      }).then(({ outcome, activationGrantId, ...rest }) => ({ state: outcome, activation_grant_id: activationGrantId, ...rest }));
       // An activation is the one local event that changes what the brief says
       // about this org, so re-fetch it opportunistically. Fire-and-forget —
       // refresh() never throws, and the run's own answer never waits.

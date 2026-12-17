@@ -402,8 +402,8 @@ function toolResult(result) {
 }
 
 test('a surface-denied tool comes back as { ok: false, code: tool_not_available }, not a SyntaxError', async () => {
-  const message = "Tool 'workspace_activate_commit' is not available on this connection";
-  const answer = await mcpCall('http://127.0.0.1:8790/mcp', 'workspace_activate_commit', {}, {
+  const message = "Tool 'workspace_activate_chain' is not available on this connection";
+  const answer = await mcpCall('http://127.0.0.1:8790/mcp', 'workspace_activate_chain', {}, {
     fetchImpl: async () => toolResult({ isError: true, content: [{ type: 'text', text: message }] }),
   });
   assert.deepEqual(answer, { ok: false, code: TOOL_NOT_AVAILABLE_CODE, message });
