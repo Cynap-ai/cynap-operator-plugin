@@ -94,7 +94,7 @@ export const REMINT_SKEW_SECONDS = 60;
 export const IDEMPOTENT_TOOL_NAMES = new Set([
   'build_facts_query',
   'workspace_status',
-  'workspace_install_readiness',
+  'workspace_install_eligibility',
   'workspace_tree',
   'workspace_get_file',
   'workspace_get_commit',
