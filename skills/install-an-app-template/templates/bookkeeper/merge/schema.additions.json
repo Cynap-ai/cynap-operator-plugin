@@ -1,0 +1,142 @@
+{
+  "entities": [
+    {
+      "type": "commercial_document",
+      "display_name": "Commercial Document",
+      "dedicated_table": "typed_commercial_document",
+      "description": "A price quote or a payment request prepared by the Bookkeeper App. Not a tax document.",
+      "fields": [
+        {
+          "name": "doc_number",
+          "field_type": "text",
+          "required": true,
+          "description": "Human reference derived from the operation key, for example Q-1A2B3C4D.",
+          "searchable": true
+        },
+        {
+          "name": "doc_kind",
+          "field_type": "enum",
+          "required": true,
+          "description": "Whether the record is a quote or a payment request.",
+          "enum_values": [
+            "quote",
+            "payment_request"
+          ]
+        },
+        {
+          "name": "counterparty_name",
+          "field_type": "text",
+          "required": true,
+          "description": "Who the document is addressed to.",
+          "searchable": true
+        },
+        {
+          "name": "counterparty_email",
+          "field_type": "email",
+          "required": false,
+          "description": "Optional contact email of the counterparty."
+        },
+        {
+          "name": "line_items",
+          "field_type": "json",
+          "required": false,
+          "description": "Lines as description, integer quantity and integer unit amount in minor units. Payment requests carry none."
+        },
+        {
+          "name": "total_minor",
+          "field_type": "number",
+          "required": true,
+          "description": "Document total in whole minor currency units. For a quote it equals the sum of its lines.",
+          "money": true
+        },
+        {
+          "name": "currency",
+          "field_type": "enum",
+          "required": true,
+          "description": "ISO 4217 code from the Bookkeeper allowlist.",
+          "enum_values": [
+            "ILS",
+            "USD",
+            "EUR",
+            "GBP",
+            "JPY"
+          ]
+        },
+        {
+          "name": "currency_exponent",
+          "field_type": "number",
+          "required": true,
+          "description": "Fixed minor-unit exponent of the currency, 2 or 0."
+        },
+        {
+          "name": "trading_name",
+          "field_type": "text",
+          "required": true,
+          "description": "Trading name copied from the Owner-confirmed business profile at creation."
+        },
+        {
+          "name": "payment_destination",
+          "field_type": "text",
+          "required": true,
+          "description": "Payment instructions copied from the Owner-confirmed business profile at creation, never from caller input."
+        },
+        {
+          "name": "quote_id",
+          "field_type": "text",
+          "required": false,
+          "description": "On a payment request, the id of the quote it requests payment for."
+        },
+        {
+          "name": "payment_request_id",
+          "field_type": "text",
+          "required": false,
+          "description": "On a quote, the id of the one payment request claimed against it."
+        },
+        {
+          "name": "operation_key",
+          "field_type": "text",
+          "required": true,
+          "description": "Caller-supplied idempotency key, unique per App.",
+          "unique_index": true
+        },
+        {
+          "name": "plan_digest",
+          "field_type": "text",
+          "required": true,
+          "description": "SHA-256 of the normalized plan the caller previewed and committed."
+        },
+        {
+          "name": "issued_at",
+          "field_type": "date",
+          "required": true,
+          "description": "Creation date, UTC."
+        },
+        {
+          "name": "valid_through",
+          "field_type": "date",
+          "required": false,
+          "description": "Last day the quote is valid or the payment is due."
+        },
+        {
+          "name": "disclaimer",
+          "field_type": "text",
+          "required": true,
+          "description": "Fixed statement that the document is not a tax document."
+        },
+        {
+          "name": "notes",
+          "field_type": "text",
+          "required": false,
+          "description": "Optional free-text notes printed on the document."
+        },
+        {
+          "name": "created_by_app",
+          "field_type": "text",
+          "required": true,
+          "description": "Always bookkeeper. Marks records this App owns."
+        }
+      ]
+    }
+  ],
+  "relationships": []
+}

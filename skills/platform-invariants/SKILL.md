@@ -205,8 +205,10 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
 - `app_action_*`, `business_map_*`, `bootstrap_*` — the activated config itself is refused (an invalid action,
   a missing `context/business-map-capabilities.json` row for a new Solution, an unmanaged file). Commit a fix.
   Exception: `bootstrap_ownership_unresolved` right after the schema step of an App template install is
-  expected. The new entities have no owning Solution until the App step lands; Automation Actions stay
-  fenced until then. Continue with the App step (`install-an-app-template`); do not commit a fix.
+  expected, and so is the same refusal after each `handler` step. The new entities and automations have
+  no owning Solution until the App step lands; Automation Actions stay fenced until then. Continue with
+  the next step (`install-an-app-template`); do not commit a fix. A Business Knowledge document that no
+  Solution claims is shared Org content and never causes this refusal.
 
 ## Quick pre-flight checklist before any authoring task
 

@@ -1,0 +1,109 @@
+{
+  "id": "bookkeeper",
+  "description": "Bookkeeper App. Names every shared file the App step writes, so the activation coverage gate passes: the commercial_document schema fields, the Bookkeeper record in solutions.json and context/business-map-capabilities.json.",
+  "assertions": [
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "doc_number",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "doc_kind",
+      "type": "enum"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "counterparty_name",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "total_minor",
+      "type": "number"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "currency",
+      "type": "enum"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "currency_exponent",
+      "type": "number"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "trading_name",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "payment_destination",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "operation_key",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "plan_digest",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "issued_at",
+      "type": "date"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "disclaimer",
+      "type": "text"
+    },
+    {
+      "op": "schema_field_present",
+      "file": "context/schema.json",
+      "entity": "commercial_document",
+      "field": "created_by_app",
+      "type": "text"
+    },
+    {
+      "op": "json_path_count_at_least",
+      "file": "solutions.json",
+      "path": "$..owned_schemas",
+      "min": 1
+    },
+    {
+      "op": "json_path_count_at_least",
+      "file": "context/business-map-capabilities.json",
+      "path": "$..solution_id",
+      "min": 1
+    }
+  ]
+}

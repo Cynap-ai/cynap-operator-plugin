@@ -60,6 +60,9 @@ workspace. If your live access lacks workspace read, you get catalog candidates 
 - For an App install, use Discovery only to record your intent. Apply exactly the dispatched
   id after confirming it appears in `cynap-app-template list`. Ignore Discovery candidates
   when selecting install bytes. Follow the `install-an-app-template` skill.
+- A template can carry up to four handler automations. Its listing inventories them, and its
+  README names any Owner prerequisite, such as a Business Knowledge document the Owner saves.
+  Record that prerequisite in your intent so the Owner hears it before the claim.
 
 ## What stays private
 

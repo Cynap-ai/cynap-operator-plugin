@@ -1,0 +1,5 @@
+{
+  "id": "bookkeeper",
+  "name": "Bookkeeper",
+  "description": "Quotes and payment requests prepared from the Owner-confirmed business profile, as records in the Org database. Not a tax document; no provider is contacted and no money moves."
+}

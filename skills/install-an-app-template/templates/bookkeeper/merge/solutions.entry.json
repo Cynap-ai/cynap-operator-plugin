@@ -1,0 +1,16 @@
+{
+  "solution_id": "bookkeeper",
+  "app_id": "bookkeeper",
+  "status": "active",
+  "owned_schemas": [
+    "commercial_document"
+  ],
+  "automations": [
+    "bookkeeper-documents-read",
+    "bookkeeper-documents-write"
+  ],
+  "flows": [],
+  "bots": [],
+  "context_docs": [],
+  "owned_files": []
+}

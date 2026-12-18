@@ -1,0 +1,30 @@
+{
+  "id": "bookkeeper-documents-write",
+  "description": "The bookkeeper-documents-write handler config: its id, its one manual trigger and its private result policy.",
+  "assertions": [
+    {
+      "op": "json_path_equals",
+      "file": "automations/handlers/bookkeeper-documents-write/config.json",
+      "path": "$.id",
+      "equals": "bookkeeper-documents-write"
+    },
+    {
+      "op": "json_path_equals",
+      "file": "automations/handlers/bookkeeper-documents-write/config.json",
+      "path": "$.execution.mode",
+      "equals": "code_execution"
+    },
+    {
+      "op": "json_path_equals",
+      "file": "automations/handlers/bookkeeper-documents-write/config.json",
+      "path": "$.execution.result_policy",
+      "equals": "private_result"
+    },
+    {
+      "op": "json_array_length",
+      "file": "automations/handlers/bookkeeper-documents-write/config.json",
+      "path": "$.triggers",
+      "length": 1
+    }
+  ]
+}

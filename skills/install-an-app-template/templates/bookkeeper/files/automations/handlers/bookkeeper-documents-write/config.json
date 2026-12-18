@@ -1,0 +1,235 @@
+{
+  "id": "bookkeeper-documents-write",
+  "name": "Bookkeeper - create quotes and payment requests",
+  "version": "1.0.0",
+  "enabled": true,
+  "portal_visible": false,
+  "triggers": [
+    {
+      "type": "manual"
+    }
+  ],
+  "execution": {
+    "mode": "code_execution",
+    "entrypoint": "worker",
+    "max_runtime_ms": 20000,
+    "allowed_tools": [
+      "knowledge.batchQuery",
+      "knowledge.queryData",
+      "knowledge.executeSql"
+    ],
+    "capabilities": [],
+    "result_policy": "private_result"
+  },
+  "mcp_exposure": {
+    "mode": "unbundled",
+    "unbundled": {
+      "expose_tools": []
+    },
+    "actions": [
+      {
+        "id": "create_quote",
+        "tool_name": "bookkeeper_create_quote",
+        "description": "Effect: creates one quote record in your workspace database. Recomputes the plan and refuses unless plan_digest equals the one preview_quote returned. Trading name and payment instructions come only from the Owner-confirmed business profile. The same operation_key with the same input returns the first quote and creates nothing; with different input it refuses. Limits: allowlisted currencies only, positive whole minor-unit amounts, at most 30 lines, total at most 1,000,000 major units. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"quote-spring-alpha\",\"counterparty_name\":\"Dana Cohen\",\"currency\":\"ILS\",\"line_items\":[{\"description\":\"Assessment session\",\"quantity\":2,\"unit_amount_minor\":30000}],\"total_minor\":60000,\"plan_digest\":\"<64 hex from preview_quote>\"}",
+        "risk": "reversible_write",
+        "handler_action": "create_quote",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData",
+          "knowledge.executeSql"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "counterparty_name",
+            "currency",
+            "line_items",
+            "total_minor",
+            "plan_digest"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "counterparty_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "counterparty_email": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "ILS",
+                "USD",
+                "EUR",
+                "GBP",
+                "JPY"
+              ],
+              "description": "ISO 4217 code. ILS, USD, EUR and GBP use 2 minor-unit digits, JPY uses 0.",
+              "maxLength": 16
+            },
+            "line_items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "description",
+                  "quantity",
+                  "unit_amount_minor"
+                ],
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "unit_amount_minor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Unit price in whole minor units, for example 15000 for 150.00 ILS."
+                  }
+                }
+              }
+            },
+            "total_minor": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Must equal the sum of quantity times unit_amount_minor over all lines."
+            },
+            "valid_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "description": "Days the quote stays valid. Defaults to 30."
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "payment_destination": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Optional. If given it must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused. Never used as the destination."
+            },
+            "plan_digest": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "description": "The plan_digest returned by the matching preview action."
+            }
+          }
+        }
+      },
+      {
+        "id": "create_payment_request",
+        "tool_name": "bookkeeper_create_payment_request",
+        "description": "Effect: creates one payment request record for one quote this App created, and marks the quote as requested. Refuses a missing or foreign quote, a second request for the same quote, an amount above the quote total and a currency other than the quote's. Requires the plan_digest from preview_payment_request. The same operation_key with the same input returns the first request. Limits: allowlisted currencies only, positive whole minor-unit amounts, at most 30 lines, total at most 1,000,000 major units. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"payreq-spring-alpha\",\"quote_id\":\"bk_q_abcdefabcdefabcdefabcdef\",\"amount_minor\":60000,\"currency\":\"ILS\",\"plan_digest\":\"<64 hex from preview_payment_request>\"}",
+        "risk": "reversible_write",
+        "handler_action": "create_payment_request",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData",
+          "knowledge.executeSql"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "quote_id",
+            "amount_minor",
+            "currency",
+            "plan_digest"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "quote_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id of a quote this App created."
+            },
+            "amount_minor": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Requested amount in whole minor units. At most the quote total."
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "ILS",
+                "USD",
+                "EUR",
+                "GBP",
+                "JPY"
+              ],
+              "description": "ISO 4217 code. ILS, USD, EUR and GBP use 2 minor-unit digits, JPY uses 0.",
+              "maxLength": 16
+            },
+            "due_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "description": "Days until payment is due. Defaults to 14."
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "payment_destination": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Optional. If given it must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused. Never used as the destination."
+            },
+            "plan_digest": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "description": "The plan_digest returned by the matching preview action."
+            }
+          }
+        }
+      }
+    ]
+  },
+  "role_templates": [
+    {
+      "key": "bookkeeper-preparer",
+      "label": "Bookkeeper - create quotes and payment requests",
+      "actions": [
+        "create_quote",
+        "create_payment_request"
+      ]
+    }
+  ],
+  "metadata": {
+    "tags": [
+      "bookkeeper",
+      "documents"
+    ],
+    "created_by": "cynap",
+    "description": "Write actions of the Bookkeeper App: create a quote or a payment request bound to its previewed plan digest. Not a tax document; no provider is contacted."
+  }
+}

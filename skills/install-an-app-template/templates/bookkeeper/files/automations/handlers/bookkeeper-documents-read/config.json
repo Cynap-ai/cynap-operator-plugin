@@ -1,0 +1,278 @@
+{
+  "id": "bookkeeper-documents-read",
+  "name": "Bookkeeper - preview and read documents",
+  "version": "1.0.0",
+  "enabled": true,
+  "portal_visible": false,
+  "triggers": [
+    {
+      "type": "manual"
+    }
+  ],
+  "execution": {
+    "mode": "code_execution",
+    "entrypoint": "worker",
+    "max_runtime_ms": 20000,
+    "allowed_tools": [
+      "knowledge.batchQuery",
+      "knowledge.queryData"
+    ],
+    "capabilities": [],
+    "result_policy": "private_result"
+  },
+  "mcp_exposure": {
+    "mode": "unbundled",
+    "unbundled": {
+      "expose_tools": []
+    },
+    "actions": [
+      {
+        "id": "preview_quote",
+        "tool_name": "bookkeeper_preview_quote",
+        "description": "Effect: none. Returns the plan, plan_digest for create_quote and Hebrew quote_text. Show quote_text exactly as returned in a code block without translating it. Only the Owner sends it. Profile requires trading name, payment instructions and exactly one VAT: included or VAT: excluded line (JSON key vat). On failure suggest checking these settings without guessing the cause. No VAT calculation. VAT wording is outside the saved plan. Limits: allowlisted currencies only, positive whole minor-unit amounts, at most 30 lines, total at most 1,000,000 major units. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"quote-spring-alpha\",\"counterparty_name\":\"Dana Cohen\",\"currency\":\"ILS\",\"line_items\":[{\"description\":\"Assessment session\",\"quantity\":2,\"unit_amount_minor\":30000}],\"total_minor\":60000}",
+        "risk": "read",
+        "handler_action": "preview_quote",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "counterparty_name",
+            "currency",
+            "line_items",
+            "total_minor"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "counterparty_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "counterparty_email": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "ILS",
+                "USD",
+                "EUR",
+                "GBP",
+                "JPY"
+              ],
+              "description": "ISO 4217 code. ILS, USD, EUR and GBP use 2 minor-unit digits, JPY uses 0.",
+              "maxLength": 16
+            },
+            "line_items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "description",
+                  "quantity",
+                  "unit_amount_minor"
+                ],
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "unit_amount_minor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Unit price in whole minor units, for example 15000 for 150.00 ILS."
+                  }
+                }
+              }
+            },
+            "total_minor": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Must equal the sum of quantity times unit_amount_minor over all lines."
+            },
+            "valid_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "description": "Days the quote stays valid. Defaults to 30."
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "payment_destination": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Optional. If given it must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused. Never used as the destination."
+            }
+          }
+        }
+      },
+      {
+        "id": "preview_payment_request",
+        "tool_name": "bookkeeper_preview_payment_request",
+        "description": "Effect: none. Computes the normalized payment request plan for one quote this App created and returns it with its plan_digest, which create_payment_request requires. The amount may not exceed the quote total and the currency must match it. Limits: allowlisted currencies only, positive whole minor-unit amounts, at most 30 lines, total at most 1,000,000 major units. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"payreq-spring-alpha\",\"quote_id\":\"bk_q_abcdefabcdefabcdefabcdef\",\"amount_minor\":60000,\"currency\":\"ILS\"}",
+        "risk": "read",
+        "handler_action": "preview_payment_request",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "quote_id",
+            "amount_minor",
+            "currency"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "quote_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id of a quote this App created."
+            },
+            "amount_minor": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Requested amount in whole minor units. At most the quote total."
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "ILS",
+                "USD",
+                "EUR",
+                "GBP",
+                "JPY"
+              ],
+              "description": "ISO 4217 code. ILS, USD, EUR and GBP use 2 minor-unit digits, JPY uses 0.",
+              "maxLength": 16
+            },
+            "due_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "description": "Days until payment is due. Defaults to 14."
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "payment_destination": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Optional. If given it must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused. Never used as the destination."
+            }
+          }
+        }
+      },
+      {
+        "id": "list_documents",
+        "tool_name": "bookkeeper_list_documents",
+        "description": "Effect: none. Lists quotes and payment requests this App created, newest data as stored, at most 50 per page. Not a tax document listing. Example: {\"doc_kind\":\"quote\",\"limit\":20,\"offset\":0}",
+        "risk": "read",
+        "handler_action": "list_documents",
+        "reaches": [
+          "knowledge.batchQuery"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "doc_kind": {
+              "type": "string",
+              "enum": [
+                "quote",
+                "payment_request"
+              ],
+              "maxLength": 16
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          }
+        }
+      },
+      {
+        "id": "get_document",
+        "tool_name": "bookkeeper_get_document",
+        "description": "Effect: none. Returns one quote or payment request this App created, by id. Records of other Apps are reported as not found. Not a tax document. Example: {\"document_id\":\"bk_q_abcdefabcdefabcdefabcdef\"}",
+        "risk": "read",
+        "handler_action": "get_document",
+        "reaches": [
+          "knowledge.batchQuery"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "document_id"
+          ],
+          "properties": {
+            "document_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    ]
+  },
+  "role_templates": [
+    {
+      "key": "bookkeeper-reader",
+      "label": "Bookkeeper - preview and read documents",
+      "actions": [
+        "preview_quote",
+        "preview_payment_request",
+        "list_documents",
+        "get_document"
+      ]
+    }
+  ],
+  "metadata": {
+    "tags": [
+      "bookkeeper",
+      "documents"
+    ],
+    "created_by": "cynap",
+    "description": "Read actions of the Bookkeeper App: preview a quote or payment request plan with its digest, list and get documents. Creates nothing. Not a tax document."
+  }
+}

@@ -19,7 +19,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --ex
   and no file may differ from that pull. Anything else is refused.
 - It plans the whole install, checks the tree limits, then writes **only the first
   planned step**. It never touches `.cynap/state.json`, so the next push carries exactly that step.
-- It prints the step's `effect` (`schema`, `checks_cleanup` or `app`), its operations (op and path, never contents),
+- It prints the step's `effect` (`schema`, `checks_cleanup`, `handler` or `app`), its operations (op and path, never contents),
   the parent commit, the plugin version and the seat it needs (`operator`).
 - `--dry-run` writes nothing.
 - An empty plan prints `"installed": true`. For a Request, verify the approved App SHA before
@@ -128,8 +128,10 @@ Work in the connected Org's operator directory with an **Operator** seat.
    [Reconnecting and re-claiming](#reconnecting-and-re-claiming).
 2. Pull into an empty directory. Use the guard below before the first dry run. Pin the dry-run
    report as the original receipt and pass it with `--resume-receipt` on later invocations. Classify
-   all members before submitting any member. A fresh schema can require schema → cleanup → App.
-   An existing schema can require schema → App or App alone. Route a schema-only plan to the
+   all members before submitting any member. The order is fixed: schema → cleanup (first schema
+   only) → one `handler` member per automation, sorted by id → App. A fresh schema can require
+   schema → cleanup → handlers → App. An existing schema can require schema → handlers → App, or
+   handlers → App, or App alone. Route a schema-only plan to the
    separately authorized schema process. For a born Org, compare the proposed first schema with
    the authenticated birth candidate through the baseline path before submitting. An empty plan
    may resume only with an exact `settle` read for the recorded Owner-approved final SHA.
@@ -150,18 +152,27 @@ Work in the connected Org's operator directory with an **Operator** seat.
    discard the pending commit with `/cynap-discard` and report it to Cynap.
    An entity-adding schema step may leave publication owed with `bootstrap_ownership_unresolved`
    or `bootstrap_zero_solution_schema_invalid` and fence Automation Actions until the App settles.
-5. **App step.** Following the same dry-run and apply checks, write `.cynap/change-overview.json`
+5. **Handler steps, if present.** Each `handler` member creates the four files of one automation
+   (`automations/handlers/<id>/config.json`, `handler.ts`, `preview-input.json` and
+   `checks/<id>.check.json`) and nothing else. Push it like a schema step, with the Request number,
+   template id and plugin version in `change_overview` and the commit message. Run the candidate
+   Preview on the pushed SHA with its committed `preview-input.json` (`/cynap-preview`) and require
+   a passing verdict for that exact SHA. A failed or stale Preview leaves the commit unactivated:
+   stop, discard it with the Owner, and report. The Owner then activates the exact SHA. Pull and
+   replan after each one. A template handler is the Org's own untrusted code once pushed and passes
+   every gate an operator-authored handler passes. There is no template exemption.
+6. **App step.** Following the same dry-run and apply checks, write `.cynap/change-overview.json`
    using `summarize-your-change`. Submit with `/cynap-push --request <number> -m "<message>"`.
    Use `--request <number>` on the dry run as well and confirm the resolved Request. Rerun the
    guard below with fresh reads and recheck the claim immediately before submitting.
    Then `/cynap-propose <app-sha> --request <number>` to
    prepare proof and propose the exact tree. The Owner approves the proposal in the Request UI.
-6. **Activation handoff for each SHA.** Verify the intended SHA is the sole pending commit.
+7. **Activation handoff for each SHA.** Verify the intended SHA is the sole pending commit.
    On `owner_approval_required`, follow the Owner Changes link from `workspace_status`.
    The Owner reviews the exact SHA and grants activation in Changes. Where the existing entrance
    calls for step-up, use `/cynap-activate <sha>` and have the Owner decide. A Request approval
    does not authorize activation. Wait for the Owner without using `--auto`.
-7. **Verify and deliver.** Call `workspace_install_eligibility` with
+8. **Verify and deliver.** Call `workspace_install_eligibility` with
    `{v: 1, mode: "settle", request_id, final_sha: <approved App SHA>}`. Require `eligible: true`, the expected
    Request version, and `evidence.publication.tree_commit_sha` equal to the App SHA.
    A fresh pull and template dry run must return an empty plan. Preserve the owed rows from the original receipt. Use `receipt.activation_ref`
@@ -289,8 +300,28 @@ templates/<appId>/
   merge/schema.additions.json              { entities, relationships } added to context/schema.json
   merge/solutions.entry.json               the App's Solution (solution_id = appId)
   merge/business-map-capability.entry.json its capability row (solution_id = appId)
-  merge/portal-record-app.json             its Record App (solutionRef = appId), no actions
+  merge/portal-record-app.json             optional: its Record App (solutionRef = appId), no actions
   files/checks/<appId>.check.json          the App's checks suite, copied as checks/<appId>.check.json
+  files/automations/handlers/<id>/handler.ts           0 to 4 automations, each id starts with <appId>-
+  files/automations/handlers/<id>/config.json          mode code_execution, one manual trigger
+  files/automations/handlers/<id>/preview-input.json   synthetic Preview input
+  files/checks/<id>.check.json                         asserts over that automation's config.json only
 ```
 
-Nothing else. No automations, flows, actions, rows or seed data: a template is configuration only.
+Nothing else. No flows, bots, Actions with `irreversible_write` risk, rows or seed data. An
+automation is all four files or none. `solutions.entry.json.automations` lists exactly the
+handler folders. A Business Knowledge document the App needs (for example Bookkeeper's
+`context/bookkeeper_business_profile.md`) is never seeded: the README tells the Owner to save it
+in the Portal Business Knowledge editor, before the Request is claimed or after it is delivered.
+A save between steps moves the base, and the next guard refuses with `base_moved`.
+
+## Upgrade and uninstall
+
+There is no automatic upgrade. The installer only creates: running a newer template against an
+installed Org returns `merge_conflict` and writes nothing. A fix reaches an installed Org as an
+ordinary operator change under a new Request, with a fresh Preview and the Owner's activation. You
+may read the newer template as a reference. The install receipt records the template id, plugin
+version and digest.
+
+Uninstalling a template with handlers has no tested procedure yet. Do not install one on a
+customer Org. Bookkeeper's server admission accepts only Orgs whose audience is `test`.
