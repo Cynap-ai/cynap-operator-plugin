@@ -104,13 +104,19 @@ test('runGrantChain returns a portal refusal with the Changes link and follows n
   assert.deepEqual(result, { ok: false, code: 'grant_prefix_empty', changes_url: URL });
 });
 
-test('link-and-wait prints the Changes link, then follows the chain', async () => {
-  const links = [];
-  const result = await runGrantActivation({ slug: 'cynap-e2e', commitSha: SHA, changesUrl: URL, onLink: (u) => links.push(u),
+test('without --auto the Owner activation request opens and is followed, never an automatic grant', async () => {
+  const seen = [];
+  const result = await runGrantActivation({ slug: 'cynap-e2e', commitSha: SHA, changesUrl: URL,
+    onOpened: () => {}, onSlow: () => {}, onStep: () => {},
     acceptFn: async () => assert.fail('no automatic acceptance without --auto'),
-    waitFn: async () => ({ ok: true, state: 'activated', commit_sha: SHA, ready: 'ready' }) });
-  assert.deepEqual(links, [URL]);
+    waitFn: async () => assert.fail('the owner flow follows its own request'),
+    ownerFn: async (input) => { seen.push(input); return { ok: true, state: 'activated', commit_sha: SHA, activation_grant_id: 'g-1' }; } });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].slug, 'cynap-e2e');
+  assert.equal(seen[0].throughSha, SHA);
+  assert.equal(typeof seen[0].onOpened, 'function');
   assert.equal(result.state, 'activated');
+  assert.equal(result.activation_grant_id, 'g-1');
 });
 
 test('--auto stops on a portal refusal and keeps the Changes link', async () => {

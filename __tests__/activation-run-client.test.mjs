@@ -1,5 +1,5 @@
-// the CLI drives the proxy's activation run object with short calls, survives a
-// dropped loopback connection, never reports a waiting run as failed, and follows a chain grant.
+// The CLI opens the Owner's activation request through the proxy, reads its status with short calls,
+// survives a dropped loopback connection, and follows the accepted grant.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,11 +8,11 @@ import { join } from 'node:path';
 
 import { resolveWorkingDir } from '../lib/connect.mjs';
 import {
-  callProxy, chainReport, followGrant, ProxyUnreachableError, runActivation,
+  callProxy, chainReport, followGrant, followOwnerActivation, openOwnerActivation, ProxyUnreachableError,
 } from '../lib/activation-run-client.mjs';
 import {
-  activateThrough, describeActivateCrash, describeRun, describeStep, parseActivateArgs, printChain, runThroughFlow,
-  safeChainReport,
+  describeActivateCrash, describeOpened, describeSlow, describeStep, parseActivateArgs, printChain, runOwnerActivation,
+  runThroughFlow, safeChainReport,
 } from '../bin/cynap-activate.mjs';
 import { CONTROL_HEADER } from '../bin/operator-proxy.mjs';
 
@@ -51,44 +51,95 @@ function scriptedProxy(steps) {
   return { fetchImpl, calls };
 }
 
-test('a forced ECONNRESET on the first CLI call does not end the CLI', async () => {
+const REQUEST = '00000000-0000-4000-8000-0000000000aa';
+const PAGE = `https://cynap.ai/cynap-e2e/changes?through=${C}&operator_request=${REQUEST}`;
+
+test('opening a request survives a forced ECONNRESET and carries the nonce and the sha', async () => {
   await withNonce(async () => {
     const { fetchImpl, calls } = scriptedProxy([
       dropped('ECONNRESET'),
-      reply(202, { run_id: 'r1', attached: false, state: 'consent_pending' }),
-      reply(200, { run_id: 'r1', state: 'consent_pending', review: 'opened' }),
-      reply(200, { run_id: 'r1', state: 'accepted', result: null }),
+      reply(201, { request_id: REQUEST, url: PAGE, expires_at: '2026-12-18T10:15:00Z' }),
     ]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl, wait: noWait });
-    assert.equal(run.state, 'accepted');
-    assert.deepEqual(calls.map((c) => c.method), ['POST', 'POST', 'GET', 'GET']);
-    const attempts = calls.slice(0, 2).map((c) => JSON.parse(c.body).attempt_id);
-    assert.match(attempts[0], /^[a-f0-9]{32}$/);
-    assert.equal(attempts[1], attempts[0], 'a retried POST carries the same attempt id');
+    const opened = await openOwnerActivation({ slug: 'cynap-e2e', throughSha: C, fetchImpl, wait: noWait });
+    assert.deepEqual(opened, { ok: true, request_id: REQUEST, url: PAGE, expires_at: '2026-12-18T10:15:00Z' });
+    assert.deepEqual(calls.map((c) => [c.method, new URL(c.url).pathname]),
+      [['POST', '/owner-activation'], ['POST', '/owner-activation']]);
+    assert.deepEqual(JSON.parse(calls[1].body), { through_sha: C });
     assert.ok(calls.every((c) => c.headers[CONTROL_HEADER] === 'nonce'), 'the nonce rides every call');
-    assert.match(calls[2].url, /\/activate\/r1$/);
   });
 });
 
-test('a dropped connection while the Owner is deciding is retried; the run stays consent_pending', async () => {
+test('a non-Owner is refused with the plain Changes link', async () => {
   await withNonce(async () => {
-    const seen = [];
     const { fetchImpl } = scriptedProxy([
-      reply(202, { run_id: 'r1', attached: false, state: 'consent_pending' }),
+      reply(403, { error: 'owner_seat_required', changes_url: 'https://cynap.ai/cynap-e2e/changes' })]);
+    assert.deepEqual(await openOwnerActivation({ slug: 'cynap-e2e', throughSha: C, fetchImpl, wait: noWait }),
+      { ok: false, code: 'owner_seat_required', changes_url: 'https://cynap.ai/cynap-e2e/changes' });
+  });
+});
+
+test('following reads every 5 s until consumed, through a dropped connection and a rate limit', async () => {
+  await withNonce(async () => {
+    const waits = [];
+    const { fetchImpl, calls } = scriptedProxy([
+      reply(200, { status: 'pending', activation_grant_id: null }),
       dropped('UND_ERR_SOCKET'),
-      reply(200, { run_id: 'r1', state: 'consent_pending', review: 'opened' }),
-      reply(200, { run_id: 'r1', state: 'consent_denied' }),
+      reply(429, { error: 'rate_limited' }),
+      reply(200, { status: 'consumed', activation_grant_id: 'g1' }),
     ]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl, wait: noWait,
-      onProgress: (r) => seen.push(r.state) });
-    assert.equal(run.state, 'consent_denied');
-    assert.deepEqual(seen, ['consent_pending', 'consent_denied']);
+    const approved = await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl,
+      wait: async (ms) => { waits.push(ms); } });
+    assert.deepEqual(approved, { ok: true, activation_grant_id: 'g1' });
+    assert.ok(calls.every((c) => new URL(c.url).pathname === `/owner-activation/${REQUEST}`));
+    assert.equal(waits.filter((ms) => ms === 5000).length, 2);
+  });
+});
+
+test('a 5xx from the proxy or portal keeps the wait going; a 4xx refusal ends it', async () => {
+  await withNonce(async () => {
+    const { fetchImpl } = scriptedProxy([
+      reply(502, { error: 'activation_failed' }),
+      reply(503, { error: 'activation_unavailable' }),
+      reply(200, { status: 'consumed', activation_grant_id: 'g1' }),
+    ]);
+    assert.deepEqual(await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl, wait: noWait }),
+      { ok: true, activation_grant_id: 'g1' });
+    const refused = scriptedProxy([reply(404, { error: 'not_found' })]);
+    assert.equal((await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl: refused.fetchImpl,
+      wait: noWait })).code, 'not_found');
+  });
+});
+
+test('an expired or replaced request is operator_request_expired; a refused credential is operator_request_revoked', async () => {
+  await withNonce(async () => {
+    for (const status of ['expired', 'superseded']) {
+      const { fetchImpl } = scriptedProxy([reply(200, { status })]);
+      assert.equal((await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl, wait: noWait })).code,
+        'operator_request_expired');
+    }
+    const { fetchImpl } = scriptedProxy([reply(401, { error: 'unauthorized' })]);
+    assert.equal((await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl, wait: noWait })).code,
+      'operator_request_revoked');
+  });
+});
+
+test('fifteen minutes of pending ends operator_request_expired, with one factor hint after two minutes', async () => {
+  await withNonce(async () => {
+    let clock = 0;
+    let hints = 0;
+    const pending = Array.from({ length: 400 }, () => reply(200, { status: 'pending' }));
+    const { fetchImpl, calls } = scriptedProxy(pending);
+    const result = await followOwnerActivation({ slug: 'cynap-e2e', requestId: REQUEST, fetchImpl,
+      wait: async (ms) => { clock += ms; }, now: () => clock, onSlow: () => { hints += 1; } });
+    assert.equal(result.code, 'operator_request_expired');
+    assert.equal(hints, 1);
+    assert.equal(calls.length, 180, '12 reads a minute for 15 minutes');
   });
 });
 
 test('three retries exhausted is proxy_unreachable and the printed line carries error.cause.code', async () => {
   let calls = 0;
-  const error = await callProxy(async () => { calls += 1; throw dropped('EPIPE'); }, { wait: noWait, runId: 'r9' })
+  const error = await callProxy(async () => { calls += 1; throw dropped('EPIPE'); }, { wait: noWait, requestId: REQUEST })
     .catch((e) => e);
   assert.equal(calls, 4, 'one call plus at most three retries');
   assert.ok(error instanceof ProxyUnreachableError);
@@ -96,7 +147,7 @@ test('three retries exhausted is proxy_unreachable and the printed line carries 
   assert.equal(error.causeCode, 'EPIPE');
   const line = describeActivateCrash(error);
   assert.match(line, /^cynap-activate: proxy_unreachable \(EPIPE\): /);
-  assert.match(line, /r9 may still be waiting for the Owner/);
+  assert.match(line, /the approval page still works on Changes/);
   assert.doesNotMatch(line, /failed/);
 });
 
@@ -115,25 +166,9 @@ test('a non-connection error is not retried', async () => {
   assert.equal(calls, 1);
 });
 
-test('a different live run is refused with its run id; a waited-out run is consent_pending, never failed', async () => {
-  await withNonce(async () => {
-    const busy = scriptedProxy([reply(409, { error: 'activation_run_in_progress', run_id: 'r0' })]);
-    assert.deepEqual(await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl: busy.fetchImpl, wait: noWait }),
-      { state: 'refused', code: 'activation_run_in_progress', run_id: 'r0' });
-    let clock = 0;
-    const waiting = { run_id: 'r1', state: 'consent_pending', review: 'opened' };
-    const slow = scriptedProxy([reply(202, { run_id: 'r1', attached: true, state: 'consent_pending' }),
-      reply(200, waiting), reply(200, waiting), reply(200, waiting)]);
-    const run = await runActivation({ slug: 'cynap-e2e', body: { through_sha: A }, fetchImpl: slow.fetchImpl,
-      wait: async (ms) => { clock += ms; }, now: () => clock, pollMs: 10, waitMs: 25 });
-    assert.equal(run.state, 'consent_pending');
-    assert.equal(run.waited_out, true);
-  });
-});
-
-test('parseActivateArgs: --through takes one sha', () => {
-  assert.deepEqual(parseActivateArgs(['--through', C]), { throughSha: C, json: false });
-  assert.deepEqual(parseActivateArgs(['--json', '--through', C.toUpperCase()]), { throughSha: C, json: true });
+test('parseActivateArgs: --through takes one sha and names the same activation', () => {
+  assert.deepEqual(parseActivateArgs(['--through', C]), { commitSha: C, json: false, auto: false });
+  assert.deepEqual(parseActivateArgs(['--json', '--through', C.toUpperCase()]), { commitSha: C, json: true, auto: false });
   for (const argv of [['--through', C, '--reconcile'], ['--through', C, '--auto'], ['--through'], ['--through', 'abc'], ['--through', C, A], ['--through', C, '--through', C]]) {
     assert.throws(() => parseActivateArgs(argv), /Usage: cynap-activate\.mjs/);
   }
@@ -185,25 +220,30 @@ test('chainReport: the --json shape for completed and stopped grants', () => {
   });
 });
 
-test('activateThrough: accepted follows the exact grant; consent outcomes and failures never follow', async () => {
+test('runOwnerActivation: approved follows the exact grant over the pending range; refusals never follow', async () => {
   const followed = [];
-  const accepted = await activateThrough({ slug: 'cynap-e2e', throughSha: C,
-    settle: async () => { throw new Error('a grant is not settled per commit'); },
-    follow: async ({ body }) => { assert.deepEqual(body, { through_sha: C }); return { state: 'accepted', activation_grant_id: 'g1', members: [A, B, C] }; },
-    followGrantImpl: async ({ activationGrantId }) => { followed.push(activationGrantId); return { id: 'g1', status: 'expired', cursor: 2, stopped_reason: 'run_deadline_passed' }; } });
+  const opened = [];
+  const chainReader = async () => ({ orgSlug: 'cynap-e2e', pending: [{ commit_sha: A }, { commit_sha: B }, { commit_sha: C }] });
+  const accepted = await runOwnerActivation({ slug: 'cynap-e2e', throughSha: B, chainReader,
+    openFn: async ({ throughSha }) => { assert.equal(throughSha, B); return { ok: true, request_id: REQUEST, url: PAGE }; },
+    followFn: async ({ requestId }) => { assert.equal(requestId, REQUEST); return { ok: true, activation_grant_id: 'g1' }; },
+    followGrantImpl: async ({ activationGrantId }) => { followed.push(activationGrantId); return { id: 'g1', status: 'completed', cursor: 2 }; },
+    onOpened: (o) => opened.push(o.request_id) });
   assert.deepEqual(followed, ['g1']);
-  assert.equal(accepted.state, 'expired');
-  assert.deepEqual(accepted.stopped, { at_position: 2, reason: 'run_deadline_passed', remaining: [C] });
+  assert.deepEqual(opened, [REQUEST]);
+  assert.equal(accepted.state, 'completed');
+  assert.deepEqual(accepted.members.map((m) => m.sha), [A, B]);
   assert.equal(accepted.activation_grant_id, 'g1');
 
   const neverFollow = async () => { throw new Error('must not follow a grant'); };
-  assert.deepEqual(await activateThrough({ slug: 'cynap-e2e', throughSha: C, followGrantImpl: neverFollow,
-    follow: async () => ({ state: 'consent_expired' }) }), { ok: false, code: 'consent_expired', commit_sha: C });
-  assert.deepEqual(await activateThrough({ slug: 'cynap-e2e', throughSha: C, followGrantImpl: neverFollow,
-    follow: async () => ({ run_id: 'r1', state: 'failed', reason: 'review_changed' }) }), { ok: false, code: 'review_changed', run_id: 'r1' });
-  const waiting = await activateThrough({ slug: 'cynap-e2e', throughSha: C, followGrantImpl: neverFollow,
-    follow: async () => ({ run_id: 'r1', state: 'consent_pending', waited_out: true }) });
-  assert.equal(waiting.state, 'consent_pending');
+  assert.deepEqual(await runOwnerActivation({ slug: 'cynap-e2e', throughSha: C, members: [C], followGrantImpl: neverFollow,
+    openFn: async () => ({ ok: false, code: 'owner_seat_required', changes_url: 'https://cynap.ai/cynap-e2e/changes' }),
+    followFn: neverFollow }),
+  { ok: false, code: 'owner_seat_required', changes_url: 'https://cynap.ai/cynap-e2e/changes', commit_sha: C });
+  assert.deepEqual(await runOwnerActivation({ slug: 'cynap-e2e', throughSha: C, members: [C], followGrantImpl: neverFollow,
+    openFn: async () => ({ ok: true, request_id: REQUEST, url: PAGE }),
+    followFn: async () => ({ ok: false, code: 'operator_request_expired', request_id: REQUEST }) }),
+  { ok: false, code: 'operator_request_expired', request_id: REQUEST, commit_sha: C });
 });
 
 test('runThroughFlow previews handler members in chain order and stops at the first non-pass', async () => {
@@ -215,14 +255,14 @@ test('runThroughFlow previews handler members in chain order and stops at the fi
   const previews = [];
   const failed = await runThroughFlow({ slug: 'cynap-e2e', throughSha: C, chainReader,
     previewRunner: async ({ automationId }) => { previews.push(automationId); return { status: automationId === 'h-c' ? 'fail' : 'pass' }; },
-    activateFn: async () => { throw new Error('consent must not open after a failed preview'); } });
+    ownerFn: async () => { throw new Error('approval must not open after a failed preview'); } });
   assert.deepEqual(previews, ['h-a', 'h-c']);
   assert.equal(failed.status, 'fail');
 
   let activated = null;
   await runThroughFlow({ slug: 'cynap-e2e', throughSha: B, chainReader,
-    previewRunner: async () => ({ status: 'pass' }), activateFn: async (args) => { activated = args.throughSha; return {}; } });
-  assert.equal(activated, B);
+    previewRunner: async () => ({ status: 'pass' }), ownerFn: async (args) => { activated = [args.throughSha, args.members]; return {}; } });
+  assert.deepEqual(activated, [B, [A, B]]);
   await assert.rejects(runThroughFlow({ slug: 'cynap-e2e', throughSha: 'd'.repeat(64), chainReader }), /not pending/);
 });
 
@@ -247,8 +287,8 @@ test('printChain: a stopped or expired grant exits non-zero; a free-text stop re
   assert.match(lines[0], /^completed: 1 of 1 commits through ccccccc activated/);
 });
 
-test('describeRun names where the approval stands', () => {
-  assert.equal(describeRun({ state: 'consent_pending', review: 'preparing' }), 'preparing the review page');
-  assert.equal(describeRun({ state: 'consent_pending', review: 'opened' }), "approval page opened; waiting for the Owner's approval");
-  assert.equal(describeRun({ run_id: 'r1', attached: true }), 'attached to the activation already running (r1)');
+test('the open and slow lines name the authenticator and the Settings page', () => {
+  assert.match(describeOpened(), /authenticator app \(waiting up to 15 minutes\)/);
+  assert.equal(describeSlow(PAGE),
+    `still waiting. If you have no authenticator app enrolled:\nnext: enrol TOTP at https://cynap.ai/cynap-e2e/settings/security, then approve at ${PAGE}\n`);
 });

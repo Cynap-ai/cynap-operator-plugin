@@ -198,31 +198,3 @@ test('settleActivation: a recorded failure names its code; an unsettled commit i
     fetchImpl: async () => statusAnswer({ ok: true, base_ref: { kind: 'commit', value: B }, pending: [{ commit_sha: SHA, state: 'activating' }] }) });
   assert.deepEqual(unknown, { ok: false, code: 'activation_outcome_unknown', commit_sha: SHA });
 });
-
-test('activateThrough renders a run that activated nothing as a typed refusal', async () => {
-  const { activateThrough } = await import('../bin/cynap-activate.mjs');
-  const runIs = (run) => async ({ body }) => { assert.equal(body.through_sha, SHA); return run; };
-  const noGrant = async () => { throw new Error('a refused run must not follow a grant'); };
-  const through = (run) => activateThrough({ slug: 'cynap-e2e', throughSha: SHA, follow: runIs(run), followGrantImpl: noGrant });
-  assert.deepEqual(await through({ state: 'consent_expired' }), { ok: false, code: 'consent_expired', commit_sha: SHA });
-  assert.deepEqual(await through({ state: 'consent_denied' }), { ok: false, code: 'consent_denied', commit_sha: SHA });
-  assert.deepEqual(await through({ state: 'replayed' }), { ok: false, code: 'activation_credential_replayed', commit_sha: SHA });
-  const failed = await through({ state: 'failed', reason: 'checks_failed',
-    result: { result: { structuredContent: { ok: false, code: 'checks_failed' } } } });
-  assert.equal(failed.code, 'checks_failed');
-  assert.deepEqual(await through({ run_id: 'r1', state: 'failed', reason: 'proxy_restarted' }),
-    { ok: false, code: 'proxy_restarted', run_id: 'r1' });
-  assert.deepEqual(await through({ state: 'refused', code: 'activation_run_in_progress', run_id: 'r2' }),
-    { ok: false, code: 'activation_run_in_progress' });
-});
-
-test('activateThrough: a run still waiting for the Owner is consent_pending, never failed', async () => {
-  const { activateThrough } = await import('../bin/cynap-activate.mjs');
-  const result = await activateThrough({ slug: 'cynap-e2e', throughSha: SHA,
-    followGrantImpl: async () => { throw new Error('must not follow'); },
-    follow: async () => ({ run_id: 'r1', state: 'consent_pending', review: 'opened', waited_out: true }) });
-  assert.equal(result.state, 'consent_pending');
-  assert.equal(result.run_id, 'r1');
-  assert.equal(result.ok, undefined);
-  assert.equal(result.code, undefined);
-});

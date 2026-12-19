@@ -11,7 +11,7 @@ test('platform-invariants carries the canonical automatic-until-activation rule'
   const doc = read('skills/platform-invariants/SKILL.md');
   assert.match(doc, /^## Lifecycle: automatic until activation$/m);
   assert.match(doc, /never ask the human in chat/);
-  assert.match(doc, /owner's browser step-up is the\napproval/);
+  assert.match(doc, /Owner's approval on the Changes page\n\(with an authenticator code\) is the approval/);
 });
 
 test('workspace guard deny reason names the operator route and does not tell the agent to ask a human', () => {

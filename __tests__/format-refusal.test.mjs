@@ -244,3 +244,25 @@ test('host refusal carries the known field/index without exposing rejected decla
       /\[host_shape_invalid\].*execution\.http_allowlist\[2\]/);
   }
 });
+
+test('every Owner-activation refusal has its own sentence and the next line the spec names', () => {
+  const sha = 'a'.repeat(64);
+  const changes = `https://cynap.ai/cynap-e2e/changes?through=${sha}`;
+  const out = (code) => formatRefusal({ ok: false, code, commit_sha: sha, changes_url: changes }, { command: 'cynap-activate' });
+  assert.match(out('owner_seat_required'), /only an Owner of this Org can approve[\s\S]*next: ask an Owner to approve at https:\/\/cynap\.ai\/cynap-e2e\/changes\?through=a{64}/);
+  assert.match(out('operator_request_expired'), new RegExp(`next: /cynap-activate ${sha}`));
+  assert.match(out('operator_request_revoked'), new RegExp(`next: /cynap-connect, then /cynap-activate ${sha}`));
+  assert.match(out('operator_request_target_changed'), /next: \/cynap-status/);
+  assert.match(out('operator_request_consumed'), /next: \/cynap-status/);
+  assert.match(out('step_up_factor_required'), /next: enrol TOTP at https:\/\/cynap\.ai\/cynap-e2e\/settings\/security, then approve at https:\/\/cynap\.ai\/cynap-e2e\/changes/);
+  const stepUp = out('operator_step_up_required');
+  assert.match(stepUp, /authenticator code was not accepted/);
+  assert.doesNotMatch(stepUp, /next:/);
+});
+
+test('a Changes link outside cynap.ai or with extra parameters never reaches the output', () => {
+  const sha = 'b'.repeat(64);
+  const keep = operatorEffectOutput({ ok: false, code: 'owner_seat_required', changes_url: `https://cynap.ai/cynap-e2e/changes?through=${sha}&x=1` });
+  assert.equal(keep.changes_url, `https://cynap.ai/cynap-e2e/changes?through=${sha}`);
+  assert.equal(operatorEffectOutput({ ok: false, code: 'owner_seat_required', changes_url: 'https://evil.example/cynap-e2e/changes' }).changes_url, undefined);
+});

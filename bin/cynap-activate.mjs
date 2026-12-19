@@ -7,18 +7,19 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { resolveWorkingDir, stablePortForSlug } from '../lib/connect.mjs';
-import { chainReport, followGrant, ProxyUnreachableError, runActivation } from '../lib/activation-run-client.mjs';
+import { chainReport, followGrant, followOwnerActivation, openOwnerActivation, ProxyUnreachableError,
+  REQUEST_WAIT_MS } from '../lib/activation-run-client.mjs';
 import { ACTIVATE_GRANT_PATH, CONTROL_FILE, CONTROL_HEADER } from './operator-proxy.mjs';
 import { runPreview } from './cynap-preview.mjs';
 import { describeReady, readinessOf } from '../lib/activation-readiness.mjs';
-import { formatRefusal, PLUGIN_OUTDATED_EXIT_CODE, unwrapToolEnvelope } from '../lib/format-refusal.mjs';
+import { formatRefusal, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
 import { isProxyUnreachableError, mcpCall, resolveOrgSlug } from '../lib/workspace-sync.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
 
 const USAGE = 'Usage: cynap-activate.mjs <64-character-commit-sha> [--auto] [--json]\n       cynap-activate.mjs --through <64-character-commit-sha> [--json]';
 const SHA = /^[a-f0-9]{64}$/i;
 
-/** One commit by sha, or `--through <sha>`: one Owner approval for the pending chain up to it. */
+/** One commit by sha. `--through <sha>` is the same activation, named for a chain's tip. */
 export function parseActivateArgs(argv) {
   const count = (flag) => argv.filter((arg) => arg === flag).length;
   const throughAt = argv.indexOf('--through');
@@ -35,7 +36,7 @@ export function parseActivateArgs(argv) {
   if (throughAt !== -1) {
     if (auto) throw new Error(USAGE);
     if (positional.length !== 0 || !SHA.test(throughSha ?? '')) throw new Error(USAGE);
-    return { throughSha: throughSha.toLowerCase(), json };
+    return { commitSha: throughSha.toLowerCase(), json, auto: false };
   }
   if (positional.length !== 1 || !SHA.test(positional[0])) throw new Error(USAGE);
   return { commitSha: positional[0], json, auto };
@@ -100,37 +101,6 @@ export async function settleActivation({
   }
 }
 
-/** A run that ended without activating anything, as the refusal the CLI prints. */
-function runRefusal(run, sha) {
-  if (run.state === 'refused') return { ok: false, code: run.code, ...(run.message ? { message: run.message } : {}) };
-  if (run.state === 'consent_expired' || run.state === 'consent_denied') return { ok: false, code: run.state, commit_sha: sha };
-  if (run.state === 'replayed') return { ok: false, code: 'activation_credential_replayed', commit_sha: sha };
-  const unwrapped = run.result == null ? null : unwrapToolEnvelope(run.result);
-  if (unwrapped && unwrapped.ok === false) return unwrapped;
-  return { ok: false, code: run.reason ?? 'activation_failed', ...(run.failureCode ? { failureCode: run.failureCode } : {}),
-    ...(run.run_id ? { run_id: run.run_id } : {}) };
-}
-
-/** Still waiting for the Owner when the CLI stopped following: waiting, never failed. */
-const consentPending = (run, sha) => ({ state: 'consent_pending', commit_sha: sha, run_id: run.run_id,
-  message: 'the Owner has not answered yet; re-run the same /cynap-activate to keep following this request' });
-
-/**
- * `--through`: one Owner approval for the pending chain up to `throughSha`, then follow the grant
- * until it completes, stops or expires. The proxy owns every deadline; the CLI reads the run with
- * short calls and derives nothing from timing.
- */
-export async function activateThrough({ slug, throughSha, fetchImpl = fetch,
-  follow = runActivation, followGrantImpl = followGrant, onProgress = () => {}, onStep = () => {} }) {
-  const run = await follow({ slug, fetchImpl, onProgress, body: { through_sha: throughSha } });
-  if (run.state === 'consent_pending') return consentPending(run, throughSha);
-  if (run.state !== 'accepted') return runRefusal(run, throughSha);
-  const grant = await followGrantImpl({ slug, activationGrantId: run.activation_grant_id, fetchImpl, onStep });
-  const state = grant.waited_out ? 'running' : grant.status;
-  return { ...chainReport({ through: throughSha, members: run.members, grant, state }),
-    activation_grant_id: run.activation_grant_id };
-}
-
 /** Read only the selected commit's next action through the plugin's local MCP proxy. */
 export async function readActivationAction({ slug, commitSha, fetchImpl = fetch }) {
   const status = await mcpCall(`http://127.0.0.1:${stablePortForSlug(slug)}/mcp`, 'workspace_status', {}, { fetchImpl });
@@ -142,12 +112,12 @@ export async function readActivationAction({ slug, commitSha, fetchImpl = fetch 
     changesUrl: typeof status.changes_url === 'string' ? status.changes_url : null };
 }
 
-/** How long link-and-wait follows the chain for the Owner's approval on the Changes page. */
+/** How long `--auto` follows the chain for the accepted grant to start the commit. */
 export const GRANT_APPROVAL_WAIT_MS = 15 * 60 * 1000;
 
 /**
- * Link-and-wait (§4.3): wait, bounded, until the commit starts or finishes activating on the chain,
- * then follow it like any activation. Nothing is approved here; the Owner approves on the Changes page.
+ * `--auto`: wait, bounded, until the accepted commit starts or finishes activating on the chain,
+ * then follow it like any activation.
  */
 export async function waitForGrantActivation({ slug, commitSha, fetchImpl = fetch, waitMs = GRANT_APPROVAL_WAIT_MS,
   intervalMs = 5000, wait = sleep, settle = settleActivation }) {
@@ -194,15 +164,33 @@ export async function acceptGrantAutomatically({ slug, commitSha, fetchImpl = fe
     ...(typeof body.stopped?.reason === 'string' ? { stopped: body.stopped } : {}) };
 }
 
-/** A grant Org: `--auto` asks the portal to accept, otherwise print the Changes link; then wait on the chain. */
-export async function runGrantActivation({ slug, commitSha, auto = false, changesUrl, onLink = () => {},
-  acceptFn = acceptGrantAutomatically, waitFn = waitForGrantActivation }) {
-  if (auto) {
-    const accepted = await acceptFn({ slug, commitSha });
-    if (accepted.ok !== true) return { ...accepted, ...(changesUrl ? { changes_url: changesUrl } : {}) };
-  } else {
-    onLink(changesUrl);
-  }
+/**
+ * The Owner's own approval from the operator session. Opens one activation request
+ * (the proxy opens its page in the browser), waits for the Owner to approve on Changes with a fresh
+ * authenticator code, then follows the grant to its end. A non-Owner is refused with the Changes
+ * link; nothing is written for them.
+ */
+export async function runOwnerActivation({ slug, throughSha, members = null, chainReader = readPendingChain,
+  openFn = openOwnerActivation, followFn = followOwnerActivation, followGrantImpl = followGrant,
+  onOpened = () => {}, onSlow = () => {}, onStep = () => {} }) {
+  const shas = members ?? await pendingRange({ slug, throughSha, chainReader });
+  const opened = await openFn({ slug, throughSha });
+  if (opened.ok !== true) return { ...opened, commit_sha: throughSha };
+  onOpened(opened);
+  const approved = await followFn({ slug, requestId: opened.request_id, onSlow: () => onSlow(opened) });
+  if (approved.ok !== true) return { ...approved, commit_sha: throughSha };
+  const grant = await followGrantImpl({ slug, activationGrantId: approved.activation_grant_id, onStep });
+  return { ...chainReport({ through: throughSha, members: shas, grant, state: grant.waited_out ? 'running' : grant.status }),
+    activation_grant_id: approved.activation_grant_id };
+}
+
+/** A grant Org: `--auto` asks the portal to accept as the test Org's Owner; otherwise the Owner approves. */
+export async function runGrantActivation({ slug, commitSha, auto = false, changesUrl,
+  acceptFn = acceptGrantAutomatically, waitFn = waitForGrantActivation, ownerFn = runOwnerActivation,
+  onOpened = () => {}, onSlow = () => {}, onStep = () => {} }) {
+  if (!auto) return ownerFn({ slug, throughSha: commitSha, onOpened, onSlow, onStep });
+  const accepted = await acceptFn({ slug, commitSha });
+  if (accepted.ok !== true) return { ...accepted, ...(changesUrl ? { changes_url: changesUrl } : {}) };
   const settled = await waitFn({ slug, commitSha });
   return settled && typeof settled === 'object' && changesUrl ? { ...settled, changes_url: changesUrl } : settled;
 }
@@ -230,6 +218,14 @@ export async function readPendingChain({ slug, fetchImpl = fetch }) {
   const actions = new Map((status.pending ?? []).map((item) => [item.commit_sha, item]));
   return { orgSlug: status.org_slug,
     pending: (status.chain ?? []).map(({ sha }) => actions.get(sha) ?? { commit_sha: sha }) };
+}
+
+/** The pending chain's shas up to `throughSha`, oldest first. */
+async function pendingRange({ slug, throughSha, chainReader }) {
+  const { pending } = await chainReader({ slug });
+  const end = pending.findIndex((item) => item.commit_sha === throughSha);
+  if (end === -1) throw new Error('commit is not pending in this workspace');
+  return pending.slice(0, end + 1).map((item) => item.commit_sha);
 }
 
 /** The pending range up to `throughSha`, after previewing its handler members in chain order; `failed` is the first non-pass. */
@@ -269,13 +265,13 @@ export async function runGrantChain({ slug, throughSha, changesUrl, chainReader 
 
 /**
  * `--through`: preview each handler member in chain order and stop at the first non-pass, before
- * any consent opens. The grant page itself shows the prefix the server will cover.
+ * any approval opens; then the same Owner activation as a single commit, through the tip.
  */
 export async function runThroughFlow({ slug, throughSha, chainReader = readPendingChain, previewRunner = runPreview,
-  activateFn = activateThrough, onProgress = () => {}, onRun = () => {}, onStep = () => {} }) {
-  const { failed } = await previewRange({ slug, throughSha, chainReader, previewRunner, onProgress });
+  ownerFn = runOwnerActivation, onProgress = () => {}, onOpened = () => {}, onSlow = () => {}, onStep = () => {} }) {
+  const { failed, shas } = await previewRange({ slug, throughSha, chainReader, previewRunner, onProgress });
   if (failed) return failed;
-  return activateFn({ slug, throughSha, onProgress: onRun, onStep });
+  return ownerFn({ slug, throughSha, members: shas, onOpened, onSlow, onStep });
 }
 
 /** Why `--auto` cannot proceed: this commit's own next action. */
@@ -287,8 +283,8 @@ function autoRefusal(kind) {
 /** A pass is followed by a fresh status read before the Owner's approval is asked for. */
 export async function runActivationFlow({ slug, commitSha, auto = false,
   statusReader = readActivationAction, previewRunner = runPreview,
-  grantFn = runGrantActivation, grantChainFn = runGrantChain, onLink = () => {}, onProgress = () => {},
-  onStep = () => {} }) {
+  grantFn = runGrantActivation, grantChainFn = runGrantChain, onOpened = () => {}, onSlow = () => {},
+  onProgress = () => {}, onStep = () => {} }) {
   let passedPreview = false;
   for (let round = 0; round < 10; round += 1) {
     const { orgSlug, nextAction, changesUrl } = await statusReader({ slug, commitSha });
@@ -302,7 +298,7 @@ export async function runActivationFlow({ slug, commitSha, auto = false,
       continue;
     }
     if (nextAction?.kind === 'step_up_and_activate') {
-      return grantFn({ slug, commitSha, auto, changesUrl, onLink });
+      return grantFn({ slug, commitSha, auto, changesUrl, onOpened, onSlow, onStep });
     }
     if (auto && nextAction?.kind === 'blocked_by_chain') {
       return grantChainFn({ slug, throughSha: commitSha, changesUrl, previewRunner, onProgress, onStep });
@@ -346,15 +342,16 @@ export function describeNotActivated(kind) {
   return `not activated (${kind}): ${hint}\n`;
 }
 
-/** One progress line for the proxy's run: where the Owner's approval stands. */
-export function describeRun(run) {
-  if (run.attached) return `attached to the activation already running (${run.run_id})`;
-  if (run.state === 'consent_pending') {
-    if (run.review === 'preparing') return 'preparing the review page';
-    if (run.review === 'opened') return "approval page opened; waiting for the Owner's approval";
-    return 'review ready';
-  }
-  return `approval: ${run.state}`;
+/** The line printed once the approval page is open in the Owner's browser. */
+export function describeOpened() {
+  return `approval page opened in your browser: approve with a code from your authenticator app (waiting up to ${REQUEST_WAIT_MS / 60000} minutes)\n`;
+}
+
+/** Printed once when nothing was approved for two minutes: the Owner may have no authenticator yet. */
+export function describeSlow(url) {
+  const page = new URL(url);
+  const org = page.pathname.split('/')[1] ?? '';
+  return `still waiting. If you have no authenticator app enrolled:\nnext: enrol TOTP at ${page.origin}/${org}/settings/security, then approve at ${page.href}\n`;
 }
 
 /** One line per grant step. */
@@ -388,26 +385,18 @@ export function printChain(report, json) {
   return report;
 }
 
-function printConsentPending(result, json) {
-  process.stdout.write(json ? `${JSON.stringify(result)}\n` : `consent_pending: ${result.message}\n`);
-  process.exitCode = 1;
-  return result;
-}
-
 export async function main(argv = process.argv.slice(2)) {
   const args = parseActivateArgs(argv);
   const { json } = args;
   const slug = resolveOrgSlug();
   const onProgress = (status) => { const safe = operatorEffectOutput(status); process.stdout.write(`${json ? JSON.stringify(safe) : `preview: ${safe.status ?? 'unknown'}`}\n`); };
-  const onRun = (run) => { if (!json) process.stdout.write(`${describeRun(run)}\n`); };
   const onStep = (grant) => { if (!json) process.stdout.write(`${describeStep(grant)}\n`); };
-  const onLink = (url) => process.stdout.write(json
-    ? `${JSON.stringify({ state: 'awaiting_owner_approval', changes_url: url ?? null })}\n`
-    : `approve on the Changes page${url ? `: ${url}` : ''} — waiting for the Owner (up to ${GRANT_APPROVAL_WAIT_MS / 60000} minutes)\n`);
-  const raw = args.throughSha
-    ? await runThroughFlow({ slug, throughSha: args.throughSha, onProgress, onRun, onStep })
-    : await runActivationFlow({ slug, commitSha: args.commitSha, auto: args.auto, onLink, onProgress, onStep });
-  if (raw?.state === 'consent_pending') return printConsentPending(raw, json);
+  const onOpened = () => { if (!json) process.stdout.write(describeOpened()); };
+  const onSlow = (opened) => { if (!json) process.stdout.write(describeSlow(opened.url)); };
+  const flow = { slug, onProgress, onOpened, onSlow, onStep };
+  const raw = argv.includes('--through')
+    ? await runThroughFlow({ ...flow, throughSha: args.commitSha })
+    : await runActivationFlow({ ...flow, commitSha: args.commitSha, auto: args.auto });
   if (Array.isArray(raw?.members) && typeof raw?.through === 'string') return printChain(safeChainReport(raw), json);
   const result = operatorEffectOutput(raw);
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);

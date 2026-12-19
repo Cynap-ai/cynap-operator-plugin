@@ -29,9 +29,9 @@ not a deploy, and nothing reaches customers until activation), `/cynap-preview`,
 plugin update and reload (installed automatically at session start; never ask the human to approve either), and any read-only MCP call. When a step refuses, fix the cause and retry
 yourself using the printed `next:` line.
 
-Production is `/cynap-activate`. Run it when the work is ready; the owner's browser step-up is the
-approval, so do not ask in chat before running it. Run it, then tell the human the step-up is waiting
-for them, and in the same message report what will go live (commit, files, irreversible effects).
+Production is `/cynap-activate`. Run it when the work is ready; the Owner's approval on the Changes page
+(with an authenticator code) is the approval, so do not ask in chat before running it. Run it, then tell
+the human the approval is waiting for them, and in the same message report what will go live (commit, files, irreversible effects).
 
 A handler that logs into a vendor site the platform has no built-in provider for declares
 `session_providers: ["org:<id>"]` plus an `integration-provider` descriptor. The Owner enrolls the

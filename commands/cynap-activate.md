@@ -15,39 +15,43 @@ re-activate, discard or re-push that commit. Check `workspace_status` again late
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" $ARGUMENTS
 ```
 
-Run this when the work is ready; do not ask in chat first. The owner's browser step-up is the approval, so
-run it and tell the human the step-up is waiting. See the lifecycle rule in `platform-invariants`.
+Run this when the work is ready; do not ask in chat first. The Owner's approval on the Changes page is
+the approval, so run it and tell the human it is waiting. See the lifecycle rule in `platform-invariants`.
 
-**The Owner approves on the Changes page** (`changes_url`) for every Org. The command prints that
-link and waits up to 15 minutes for the commit to start activating, then follows it like any
-activation. `grant_approval_pending` means the Owner has not approved yet:
-tell them the link, do not re-run in a loop. `--auto` is for the platform test Org only: the
-portal accepts the pending prefix as its seeded Owner persona, or refuses with
-`automatic_grant_refused` and a reason. When earlier commits are still pending (`blocked_by_chain`),
-`--auto <tip>` makes one grant for the whole chain up to that commit, oldest first, and reports it
-like `--through`.
+**The Owner approves on the Changes page** for every Org. The command opens one activation request
+for this commit (the proxy opens its Changes page in the browser), prints the link, and checks the
+request every 5 seconds for up to 15 minutes. An Owner approves there with a fresh authenticator
+(TOTP) code; once approved, the command follows the activation and prints one line per commit.
 
-For `--through`, the local proxy opens the Owner's PKCE consent page for one activation grant and
-then calls `workspace_activate_chain` with it. Do not use device approval or call
-`workspace_activate_chain` directly.
+Only an Owner of the connected Org can approve from an operator session. Refusals, each with its
+own `next:` line:
 
-The proxy runs the activation in the background and the command follows it with short reads, so
-a dropped local connection does not end it: a connection error is retried up to three times within
-ten seconds, then reported as `proxy_unreachable` with the socket error code. Re-running the same
-command attaches to the activation already running; a different one answers
-`activation_run_in_progress`. A request still waiting for the Owner is `consent_pending`, never
-`failed`. The page opens only once its review is ready (`review_not_ready` if it never becomes
-ready, `review_changed` if a commit changed underneath it).
+- `owner_seat_required`: you are not an Owner of this Org. Ask an Owner to approve at the printed
+  Changes link.
+- `operator_request_expired`: 15 minutes passed, or a newer request replaced it. Re-run the command.
+- `operator_request_revoked`: the operator credential was revoked or expired. `/cynap-connect`,
+  then re-run.
+- `operator_request_target_changed`: a newer commit arrived after the request opened. Run `/cynap-status`,
+  then re-run.
+- `operator_request_consumed`: this request was already used for a different approval. Run
+  `/cynap-status`, then re-run the command to open a new one.
+- `step_up_factor_required`: the Owner has no authenticator app. Enrol one at Settings → Security,
+  then approve on the Changes page. After two minutes of waiting the command prints this hint too.
+- `operator_step_up_required`: the code was not accepted; the page asks for a new one.
 
-The Owner has 15 minutes to approve on that page. While it waits, the org's Owners (only Owners)
-get a Cynap message (in the notification bell, no email) saying an approval is waiting. The message goes away when the
-approval is given, denied or expires. The proxy log says whether the Owners were notified; if it
-says they were NOT notified, tell an Owner yourself.
+`--auto` is for the platform test Org only: the portal accepts the pending prefix as its seeded
+Owner persona, or refuses with `automatic_grant_refused` and a reason. When earlier commits are
+still pending (`blocked_by_chain`), `--auto <tip>` makes one grant for the whole chain up to that
+commit, oldest first, and reports it like `--through`. `grant_approval_pending` means the grant
+was accepted but the commit did not start activating within the wait; run `/cynap-status`.
+
+A dropped local connection is retried up to three times within ten seconds, then reported as
+`proxy_unreachable` with the socket error code. The approval page still works on Changes.
 
 The command reads `workspace_status` first. On `handler_preview_required`, it starts each
 preview with `{orgSlug, automationId, commitSha}`, prints the running attempt or its `waiting` queue position and the attempt
 id, and polls status with bounded backoff. After a pass it re-reads `workspace_status`;
-only `step_up_and_activate` opens the owner approval. On fail it stops with only the verdict
+only `step_up_and_activate` opens the Owner's approval request. On fail it stops with only the verdict
 code, fixed operator text, and effect kinds with counts. Never show preview row data.
 
 A browser handler (`capabilities: ["browser"]`) activates like any other handler: only through a
@@ -96,7 +100,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" --through <commit-sha> [--js
 
 - Handler commits in the range are previewed first, in chain order; the first non-pass stops the
   command before any approval page opens.
-- After approval it prints one line per commit as it activates, and exits when the run is
+- After approval it prints one line per commit as it activates, and exits when the grant is
   `completed`, `stopped` or `expired`. `stopped` and `expired` exit non-zero and name where it
   stopped and which commits are still pending.
 - `--json` prints `{state, through, members:[{sha, position, outcome}], stopped?:{at_position, reason, remaining:[sha]}}`.
