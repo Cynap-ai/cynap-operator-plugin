@@ -4,7 +4,7 @@
 
 # Cynap Operator Plugin
 
-Version 0.19.341. A Claude Code / Codex plugin that connects a working
+Version 0.19.343. A Claude Code / Codex plugin that connects a working
 directory to the Cynap operator plane — one organization per directory, over
 MCP.
 
