@@ -15,7 +15,9 @@
     "max_runtime_ms": 20000,
     "allowed_tools": [
       "knowledge.batchQuery",
-      "knowledge.queryData"
+      "knowledge.queryData",
+      "knowledge.advancedQuery",
+      "get_context"
     ],
     "capabilities": [],
     "result_policy": "private_result"

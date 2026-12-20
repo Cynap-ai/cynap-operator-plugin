@@ -16,7 +16,10 @@
     "allowed_tools": [
       "knowledge.batchQuery",
       "knowledge.queryData",
-      "knowledge.executeSql"
+      "knowledge.executeSql",
+      "knowledge.advancedQuery",
+      "get_context",
+      "knowledge_entity_schema"
     ],
     "capabilities": [],
     "result_policy": "private_result"
