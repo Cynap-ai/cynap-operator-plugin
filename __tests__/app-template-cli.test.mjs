@@ -429,4 +429,10 @@ test('omits capability writes and preserves byte identity and owed rows across a
   assert.equal(verified.report.verifierVersion, first.report.verifierVersion);
   writeFileSync(receiptPath, json({ ...original, templateDigest: 'a'.repeat(64) }));
   assert.equal(run([...args, '--resume-receipt', receiptPath], { cwd: dir }).report.code, 'input_invalid');
+  // The receipt carries the first plan's joined entity types to every later step.
+  assert.deepEqual(first.report.joinedSchemas, []);
+  assert.deepEqual(verified.report.joinedSchemas, []);
+  const { joinedSchemas: _dropped, ...unjoined } = original;
+  writeFileSync(receiptPath, json(unjoined));
+  assert.equal(run([...args, '--resume-receipt', receiptPath], { cwd: dir }).report.code, 'input_invalid');
 });

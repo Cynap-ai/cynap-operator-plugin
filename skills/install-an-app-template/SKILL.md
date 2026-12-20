@@ -151,7 +151,7 @@ Work in the connected Org's operator directory with an **Operator** seat.
    If Owner review refuses the first schema commit with “first schema is not the birth candidate”,
    discard the pending commit with `/cynap-discard` and report it to Cynap.
    An entity-adding schema step may leave publication owed with `bootstrap_ownership_unresolved`
-   or `bootstrap_zero_solution_schema_invalid` and fence Automation Actions until the App settles.
+   and fence Automation Actions until the App settles.
 5. **Handler steps, if present.** Each `handler` member creates the four files of one automation
    (`automations/handlers/<id>/config.json`, `handler.ts`, `preview-input.json` and
    `checks/<id>.check.json`) and nothing else. Push it like a schema step, with the Request number,
@@ -203,7 +203,7 @@ Stop on a code this plugin does not describe, and report it.
 Proceed on `eligible: true` only with the same verified live claim, expected version and exact base. When
 publication is owed, the only continuation is `publication_unsettled` with matching
 `continuation.claim`, `tip`, `parent` and a `verified` refusal for
-`bootstrap_ownership_unresolved` or `bootstrap_zero_solution_schema_invalid`. Require the tip to
+`bootstrap_ownership_unresolved`. Require the tip to
 be the next planned member's parent. If activation has just landed and the refusal is absent,
 allow up to two fresh read-only rechecks within 30 seconds. Unreadable evidence stops immediately.
 Stop when the recheck ends without proof, or on another refusal, changed base or ambiguous SHA.
