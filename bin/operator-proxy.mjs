@@ -2649,6 +2649,18 @@ export async function requestOwnerActivation({ mintHost, throughSha, getAuthHead
   return { status: res.status, body };
 }
 
+/** The `through_sha` of a POST /owner-activation body. A body that is not JSON is the caller's
+ * error, so it is an `ActivationError('invalid_request')` (400), never an upstream failure (502). */
+export function parseOwnerActivationBody(raw) {
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(raw ?? '').toString('utf8'));
+  } catch {
+    throw new ActivationError('invalid_request', 'owner activation body must be JSON');
+  }
+  return payload?.through_sha;
+}
+
 /** read one operator activation request's status from the portal. */
 export async function readOwnerActivation({ mintHost, requestId, getAuthHeaders, pluginVersion,
   fetchImpl = fetch }) {
@@ -3563,7 +3575,7 @@ export function createProxyServer({
       try {
         const { status, body } = req.method === 'GET'
           ? await call(req.url.slice(OWNER_ACTIVATION_PATH.length + 1))
-          : await call(JSON.parse((await readBody(req)).toString('utf8'))?.through_sha);
+          : await call(parseOwnerActivationBody(await readBody(req)));
         reply(status, body);
       } catch (error) {
         const code = error instanceof ActivationError ? error.code : 'activation_failed';
