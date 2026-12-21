@@ -1,5 +1,6 @@
 {
   "id": "secretary",
   "name": "Secretary",
-  "description": "Bookings as records in the Org database, inside the Owner-confirmed hours and timezone. It reads and writes no calendar."
+  "description": "Bookings as records in the Org database, inside the Owner-confirmed hours and timezone. It reads and writes no calendar.",
+  "audience": "test"
 }

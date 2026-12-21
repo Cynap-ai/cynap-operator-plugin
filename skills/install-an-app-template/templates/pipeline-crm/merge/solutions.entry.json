@@ -1,5 +1,5 @@
 {
-  "solution_id": "native-pipeline",
+  "solution_id": "pipeline-crm",
   "status": "active",
   "owned_schemas": [
     "delivery_handoff",

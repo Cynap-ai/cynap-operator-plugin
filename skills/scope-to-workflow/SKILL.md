@@ -20,7 +20,7 @@ instead of working around it.
 | `workspace:read` + `workspace:request-claim` | Read App install eligibility and the exact approved receipt in an enrolled Org | `workspace_install_eligibility` |
 | `workspace:commit` | Commit only: validate, build a Fixture render and commit, with no reads | `workspace_validate`, `workspace_surface_render_build`, `workspace_commit` |
 | `workspace:read-ops` | Diagnose runs (see `debug-a-run`) | `runs_query`, `journal_describe`, `journal_query`, `mcp_call_query` (member operators only), `journal_count`, `run_evidence_get`, `customer_ai_readiness_get`, `customer_ai_models` |
-| `workspace:read-ops` | Read release evidence, one run's attempted writes, recent runs, org health, saved-query aggregates and App install state | `release_evidence_get`, `automation_run_writes`, `automation_runs_list`, `workspace_health`, `operator_saved_query_run`, `operator_app_install_state` |
+| `workspace:read-ops` | Read release evidence, one run's attempted writes, recent runs, org health and saved-query aggregates | `release_evidence_get`, `automation_run_writes`, `automation_runs_list`, `workspace_health`, `operator_saved_query_run` |
 | `workspace:propose` | Propose a suggestion, escalate to Cynap, reconcile or start a run | `suggestion_propose`, `escalation_raise`, `automation_run_reconcile`, `automation_run_trigger` |
 
 Scope families:

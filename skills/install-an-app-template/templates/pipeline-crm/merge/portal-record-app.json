@@ -1,6 +1,6 @@
 {
   "id": "native-pipeline.pipeline",
-  "solutionRef": "native-pipeline",
+  "solutionRef": "pipeline-crm",
   "route": "/pipeline",
   "entityTypes": [
     "sales_lead",
