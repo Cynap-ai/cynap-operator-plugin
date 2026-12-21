@@ -620,10 +620,15 @@ export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSyn
   const workDir = realpathSync(mkdtempSync(join(tmpdir(), 'cynap-clean-machine-projection-')));
   const destDir = join(workDir, 'projection');
   const mirrorClone = join(workDir, 'mirror.git');
-  const git = (args, cwd) => execFileSyncImpl('git', ['-c', 'user.name=clean-machine-smoke', '-c', 'user.email=smoke@localhost', ...args], { cwd, stdio: 'pipe' });
+  const git = (args, cwd, env = process.env) => execFileSyncImpl('git', ['-c', 'user.name=clean-machine-smoke', '-c', 'user.email=smoke@localhost', ...args], { cwd, stdio: 'pipe', env });
+  // A clean machine has no global or system git config. On a CI runner those carry rewrites such
+  // as RunsOn's git-cache (`url.https://github.com/.insteadOf` -> a sticky local proxy), whose
+  // cached copy of the mirror can go bad and serve a corrupt pack ("same object appears twice in
+  // the pack", main red at 569fd5d1f3). The journey must start from what github.com serves.
+  const cleanGitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   try {
     publish({ destDir });
-    git(['clone', '--quiet', PUBLIC_MIRROR_URL, mirrorClone], workDir);
+    git(['clone', '--quiet', PUBLIC_MIRROR_URL, mirrorClone], workDir, cleanGitEnv);
     git(['rm', '-r', '--quiet', '.'], mirrorClone);
     cpSync(destDir, mirrorClone, { recursive: true });
     git(['add', '-A'], mirrorClone);
