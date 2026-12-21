@@ -1,0 +1,149 @@
+{
+  "entities": [
+    {
+      "type": "booking",
+      "display_name": "Booking",
+      "dedicated_table": "typed_booking",
+      "description": "An appointment on the owner's own schedule recorded by the Secretary App. Records-only: not a Google Calendar event.",
+      "fields": [
+        {
+          "name": "booking_ref",
+          "field_type": "text",
+          "required": true,
+          "description": "Human reference derived from the booking id, for example BK-1A2B3C4D.",
+          "searchable": true
+        },
+        {
+          "name": "status",
+          "field_type": "enum",
+          "required": true,
+          "description": "confirmed while active, rescheduled once replaced by a newer revision, cancelled once cancelled.",
+          "enum_values": [
+            "confirmed",
+            "rescheduled",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "start_at",
+          "field_type": "text",
+          "required": true,
+          "description": "Start instant as an ISO 8601 UTC timestamp."
+        },
+        {
+          "name": "end_at",
+          "field_type": "text",
+          "required": true,
+          "description": "End instant as an ISO 8601 UTC timestamp, after start_at."
+        },
+        {
+          "name": "duration_minutes",
+          "field_type": "number",
+          "required": true,
+          "description": "Length of the booking in whole minutes, 15 to 480."
+        },
+        {
+          "name": "timezone",
+          "field_type": "text",
+          "required": true,
+          "description": "IANA timezone of the Org business hours when the booking was made, for example Europe/London."
+        },
+        {
+          "name": "title",
+          "field_type": "text",
+          "required": true,
+          "description": "What the appointment is for.",
+          "searchable": true
+        },
+        {
+          "name": "attendee_name",
+          "field_type": "text",
+          "required": true,
+          "description": "Who the appointment is with.",
+          "searchable": true
+        },
+        {
+          "name": "attendee_email",
+          "field_type": "email",
+          "required": false,
+          "description": "Optional contact email of the attendee."
+        },
+        {
+          "name": "notes",
+          "field_type": "text",
+          "required": false,
+          "description": "Optional free-text notes."
+        },
+        {
+          "name": "revision",
+          "field_type": "number",
+          "required": true,
+          "description": "1 for a new booking, one more than the replaced booking for each reschedule."
+        },
+        {
+          "name": "root_booking_id",
+          "field_type": "text",
+          "required": true,
+          "description": "Id of the first booking in this reschedule chain. Equals id on a new booking."
+        },
+        {
+          "name": "supersedes_booking_id",
+          "field_type": "text",
+          "required": false,
+          "description": "On a rescheduled revision, the id of the booking it replaced."
+        },
+        {
+          "name": "replaced_by_booking_id",
+          "field_type": "text",
+          "required": false,
+          "description": "On a replaced booking, the id of the revision that replaced it."
+        },
+        {
+          "name": "operation_key",
+          "field_type": "text",
+          "required": true,
+          "description": "Caller-supplied idempotency key of the book or reschedule call that created this record, unique per App.",
+          "unique_index": true
+        },
+        {
+          "name": "request_digest",
+          "field_type": "text",
+          "required": true,
+          "description": "SHA-256 of the normalized request that created this record."
+        },
+        {
+          "name": "cancel_operation_key",
+          "field_type": "text",
+          "required": false,
+          "description": "Caller-supplied idempotency key of the cancel call, unique per App.",
+          "unique_index": true
+        },
+        {
+          "name": "cancel_digest",
+          "field_type": "text",
+          "required": false,
+          "description": "SHA-256 of the normalized cancel request."
+        },
+        {
+          "name": "cancelled_at",
+          "field_type": "text",
+          "required": false,
+          "description": "Cancellation instant as an ISO 8601 UTC timestamp."
+        },
+        {
+          "name": "calendar_event_ref",
+          "field_type": "text",
+          "required": false,
+          "description": "Reserved for a calendar event reference. Always empty in the records-only Secretary: no booking is a calendar event."
+        },
+        {
+          "name": "created_by_app",
+          "field_type": "text",
+          "required": true,
+          "description": "Always secretary. Marks records this App owns."
+        }
+      ]
+    }
+  ],
+  "relationships": []
+}

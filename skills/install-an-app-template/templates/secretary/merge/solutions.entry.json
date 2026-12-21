@@ -1,0 +1,14 @@
+{
+  "solution_id": "secretary",
+  "owned_schemas": [
+    "booking"
+  ],
+  "automations": [
+    "secretary-bookings-read",
+    "secretary-bookings-write"
+  ],
+  "flows": [],
+  "bots": [],
+  "context_docs": [],
+  "owned_files": []
+}

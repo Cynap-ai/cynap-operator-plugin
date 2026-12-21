@@ -1,0 +1,114 @@
+{
+  "id": "secretary-bookings-read",
+  "name": "Secretary - free time and upcoming bookings",
+  "version": "1.0.0",
+  "enabled": true,
+  "portal_visible": false,
+  "description": "Read actions of the records-only Secretary App: list free time from configured hours minus recorded bookings, and list upcoming bookings. Creates nothing. Does not check Google Calendar.",
+  "triggers": [
+    {
+      "type": "manual"
+    }
+  ],
+  "execution": {
+    "mode": "code_execution",
+    "entrypoint": "worker",
+    "max_runtime_ms": 30000,
+    "allowed_tools": [
+      "knowledge.batchQuery",
+      "knowledge.queryData",
+      "knowledge.advancedQuery",
+      "get_context"
+    ],
+    "capabilities": []
+  },
+  "mcp_exposure": {
+    "mode": "unbundled",
+    "unbundled": {
+      "expose_tools": []
+    },
+    "actions": [
+      {
+        "id": "list_free_slots",
+        "tool_name": "secretary_list_free_slots",
+        "description": "Effect: none. Lists free time intervals: your Owner-confirmed business hours in your Org's IANA timezone, daylight saving included, minus the bookings Secretary recorded. Every answer states calendar_checked false: it did not check Google Calendar. Returns intervals only, never past time. Refuses not_ready when your hours or timezone are not set. Limits: up to 14 days from today, at most 180 days ahead. Records-only: Secretary does not read or write Google Calendar or any other calendar, and a booking is not a calendar event. Owner's own schedule only, never an employee calendar. Example: {\"from_date\":\"YYYY-MM-DD\",\"days\":5,\"min_duration_minutes\":30}",
+        "risk": "read",
+        "handler_action": "list_free_slots",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from_date": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10,
+              "description": "First local date in your timezone, YYYY-MM-DD. Defaults to today. A past date refuses."
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 14,
+              "description": "Number of days to cover. Defaults to 7."
+            },
+            "min_duration_minutes": {
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 480,
+              "description": "Shortest interval to return. Defaults to 30."
+            }
+          }
+        }
+      },
+      {
+        "id": "list_upcoming_bookings",
+        "tool_name": "secretary_list_upcoming_bookings",
+        "description": "Effect: none. Lists confirmed bookings Secretary created that have not ended yet, earliest first, with local start times in your timezone. Refuses not_ready when your hours or timezone are not set. Limits: at most 50 per page. Records-only: Secretary does not read or write Google Calendar or any other calendar, and a booking is not a calendar event. Owner's own schedule only, never an employee calendar. Example: {\"limit\":20}",
+        "risk": "read",
+        "handler_action": "list_upcoming_bookings",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "Page size. Defaults to 20."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 450,
+              "description": "Records to skip. Defaults to 0."
+            }
+          }
+        }
+      }
+    ]
+  },
+  "role_templates": [
+    {
+      "key": "secretary-reader",
+      "label": "Secretary - see free time and bookings",
+      "actions": [
+        "list_free_slots",
+        "list_upcoming_bookings"
+      ]
+    }
+  ],
+  "metadata": {
+    "tags": [
+      "secretary",
+      "bookings"
+    ],
+    "created_by": "cynap"
+  }
+}

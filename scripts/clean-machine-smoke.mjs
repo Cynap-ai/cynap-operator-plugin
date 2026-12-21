@@ -351,7 +351,7 @@ async function runRefusalsLeg(ctx) {
 export function runAppTemplateProbe({ pluginPath, execFileSyncImpl = execFileSync, env = process.env }) {
   const bin = join(pluginPath, 'bin', 'cynap-app-template.mjs');
   const listed = commandOutput(execFileSyncImpl, process.execPath, [bin, 'list'], { env });
-  const appId = 'pipeline-crm';
+  const appId = 'native-pipeline';
   if (!listed.split('\n').some((line) => line.startsWith(`${appId}\t`))) {
     throw new Error(`clean-machine-smoke: cynap-app-template list did not include ${appId}: ${JSON.stringify(listed)}`);
   }

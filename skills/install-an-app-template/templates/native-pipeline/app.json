@@ -1,5 +1,5 @@
 {
-  "id": "pipeline-crm",
+  "id": "native-pipeline",
   "name": "Pipeline CRM",
   "description": "A sales pipeline: leads, follow-up commitments, touchpoints and delivery handoffs, with a Record App to browse them."
 }

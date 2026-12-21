@@ -1,5 +1,5 @@
 {
-  "id": "pipeline-crm",
+  "id": "native-pipeline",
   "description": "Pipeline CRM App. Names every shared file the install writes, so the activation coverage gate passes: one schema field per Pipeline entity, and the Pipeline record in solutions.json, portal/config.json and context/business-map-capabilities.json.",
   "assertions": [
     {

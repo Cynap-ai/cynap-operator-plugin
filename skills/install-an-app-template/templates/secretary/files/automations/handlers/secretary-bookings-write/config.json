@@ -1,0 +1,197 @@
+{
+  "id": "secretary-bookings-write",
+  "name": "Secretary - book, reschedule and cancel",
+  "version": "1.0.0",
+  "enabled": true,
+  "portal_visible": false,
+  "description": "Write actions of the records-only Secretary App: book, reschedule and cancel booking records this App created. No calendar event is created or changed.",
+  "triggers": [
+    {
+      "type": "manual"
+    }
+  ],
+  "execution": {
+    "mode": "code_execution",
+    "entrypoint": "worker",
+    "max_runtime_ms": 30000,
+    "allowed_tools": [
+      "knowledge.batchQuery",
+      "knowledge.queryData",
+      "knowledge.executeSql",
+      "knowledge.advancedQuery",
+      "get_context"
+    ],
+    "capabilities": []
+  },
+  "mcp_exposure": {
+    "mode": "unbundled",
+    "unbundled": {
+      "expose_tools": []
+    },
+    "actions": [
+      {
+        "id": "book",
+        "tool_name": "secretary_book",
+        "description": "Effect: creates one booking record in your workspace database, only if the slot is inside your configured business hours, in the future and free of other Secretary bookings. Two calls for the same time cannot both succeed. The same operation_key with the same input returns the first booking and creates nothing; with different input it refuses. Refuses not_ready when your hours or timezone are not set. Limits: 15 to 480 minutes, at most 180 days ahead. Records-only: Secretary does not read or write Google Calendar or any other calendar, and a booking is not a calendar event. Owner's own schedule only, never an employee calendar. Example: {\"operation_key\":\"book-0001\",\"start\":\"YYYY-MM-DDT10:00:00+02:00\",\"duration_minutes\":45,\"title\":\"Initial consultation\",\"attendee_name\":\"Dana Cohen\"}",
+        "risk": "reversible_write",
+        "handler_action": "book",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData",
+          "knowledge.executeSql"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "start",
+            "duration_minutes",
+            "title",
+            "attendee_name"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "start": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 32,
+              "description": "ISO 8601 instant with an explicit offset and whole minutes, for example YYYY-MM-DDT10:00:00+02:00."
+            },
+            "duration_minutes": {
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 480,
+              "multipleOf": 5,
+              "description": "Length in whole minutes, 15 to 480, in steps of 5."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "attendee_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "attendee_email": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        }
+      },
+      {
+        "id": "reschedule",
+        "tool_name": "secretary_reschedule",
+        "description": "Effect: moves one confirmed, future booking that Secretary created to a new free slot inside your business hours. Records a new revision and marks the old booking rescheduled. Refuses a booking another app created, a cancelled or already rescheduled booking, a booking that has started, and a taken slot. The same operation_key with the same input returns the first result. Refuses not_ready when your hours or timezone are not set. Limits: 15 to 480 minutes, at most 180 days ahead. Records-only: Secretary does not read or write Google Calendar or any other calendar, and a booking is not a calendar event. Owner's own schedule only, never an employee calendar. Example: {\"operation_key\":\"move-0001\",\"booking_id\":\"sc_bk_a1b2c3d4e5f6a7b8c9d0e1f2\",\"new_start\":\"YYYY-MM-DDT14:00:00+02:00\",\"duration_minutes\":45}",
+        "risk": "reversible_write",
+        "handler_action": "reschedule",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData",
+          "knowledge.executeSql"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "booking_id",
+            "new_start",
+            "duration_minutes"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "booking_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id of a booking this App created, as returned by list_upcoming_bookings."
+            },
+            "new_start": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 32,
+              "description": "ISO 8601 instant with an explicit offset and whole minutes, for example YYYY-MM-DDT10:00:00+02:00."
+            },
+            "duration_minutes": {
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 480,
+              "multipleOf": 5,
+              "description": "Length in whole minutes, 15 to 480, in steps of 5."
+            }
+          }
+        }
+      },
+      {
+        "id": "cancel",
+        "tool_name": "secretary_cancel",
+        "description": "Effect: marks one confirmed, future booking that Secretary created as cancelled, freeing its time. Refuses a booking another app created, a cancelled or rescheduled booking and a booking that has started. The same operation_key with the same input returns the first result; with different input it refuses. Nobody is notified. Records-only: Secretary does not read or write Google Calendar or any other calendar, and a booking is not a calendar event. Owner's own schedule only, never an employee calendar. Example: {\"operation_key\":\"cancel-0001\",\"booking_id\":\"sc_bk_a1b2c3d4e5f6a7b8c9d0e1f2\"}",
+        "risk": "reversible_write",
+        "handler_action": "cancel",
+        "reaches": [
+          "knowledge.batchQuery",
+          "knowledge.queryData",
+          "knowledge.executeSql"
+        ],
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_key",
+            "booking_id"
+          ],
+          "properties": {
+            "operation_key": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Your idempotency key, 8 to 64 characters from letters, digits, dot, underscore, colon and hyphen. Retrying with the same key and input returns the first result."
+            },
+            "booking_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id of a booking this App created, as returned by list_upcoming_bookings."
+            }
+          }
+        }
+      }
+    ]
+  },
+  "role_templates": [
+    {
+      "key": "secretary-scheduler",
+      "label": "Secretary - book, reschedule and cancel",
+      "actions": [
+        "book",
+        "reschedule",
+        "cancel"
+      ]
+    }
+  ],
+  "metadata": {
+    "tags": [
+      "secretary",
+      "bookings"
+    ],
+    "created_by": "cynap"
+  }
+}

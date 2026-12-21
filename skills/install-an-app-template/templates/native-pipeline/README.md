@@ -7,10 +7,10 @@ A shared sales pipeline: leads, the follow-up commitments made on them, the touc
 | Org path | From | How |
 |---|---|---|
 | `context/schema.json` | `merge/schema.additions.json` | 4 entities (`sales_lead`, `sales_commitment`, `delivery_handoff`, `sales_touchpoint`) and 3 relationships appended |
-| `solutions.json` | `merge/solutions.entry.json` | one `pipeline-crm` Solution appended, owning the 4 entities |
+| `solutions.json` | `merge/solutions.entry.json` | one `native-pipeline` Solution appended, owning the 4 entities |
 | `context/business-map-capabilities.json` | `merge/business-map-capability.entry.json` | one capability appended; the file is created when absent |
 | `portal/config.json` | `merge/portal-record-app.json` | the `native-pipeline.pipeline` Record App appended at `/pipeline`; a minimal config is created when absent |
-| `checks/pipeline-crm.check.json` | `files/checks/` | copied |
+| `checks/native-pipeline.check.json` | `files/checks/` | copied |
 
 Nothing else is written: no automations, flows, bots, commands or seed data. Records are created and edited by the Org's own people and automations.
 
