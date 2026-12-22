@@ -133,6 +133,14 @@ test('a capture_tool_failed verdict prints the code and whether the baseline fai
   assert.doesNotMatch(text, /withheld|writeupp|patients|private body/);
 });
 
+// A vendor's 429 or 5xx is a retry, with the failing call still named.
+test('a preview_egress_unavailable verdict says to retry and names the failing call', () => {
+  const text = formatPreviewFailure(operatorEffectOutput({ status: 'fail', failureCode: 'preview_egress_unavailable',
+    candidateFaults: [{ code: 'tool_error:sandbox_http_egress:result_error' }, { code: 'upstream_transient:sandbox_http_egress' }] }));
+  assert.match(text, /^preview_egress_unavailable: a vendor answered a read with 429 or a 5xx.*Retry the preview/);
+  assert.match(text, /\n  faults: tool_error:sandbox_http_egress:result_error, upstream_transient:sandbox_http_egress/);
+});
+
 // A baseline run that succeeded with an unusable effect record is never "failed too".
 test('a diff_unavailable baseline prints that it succeeded, never that it failed too', () => {
   const text = formatPreviewFailure(operatorEffectOutput({ status: 'fail', failureCode: 'capture_tool_failed', baselineOutcome: 'diff_unavailable' }));

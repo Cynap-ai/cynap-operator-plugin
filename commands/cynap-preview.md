@@ -34,10 +34,14 @@ typed verdict code and its closed facts: `failureLocation` (the error class and
 code on its own copy, failed too. A baseline that failed too means the failure may
 not come from this commit. A baseline that succeeded but whose effects could not be
 compared (`diff_unavailable`) did not fail: look at what this commit changed. A
-`capture_tool_failed` verdict also lists `faults`: `tool_error:<tool>:<thrown|result_error>`,
+`capture_tool_failed` or `preview_egress_unavailable` verdict also lists `faults`: `tool_error:<tool>:<thrown|result_error>`,
 plus `<rejection_code>:<tool>` (e.g. `batch_too_large:knowledge_store_batch`) when the tool
 refused the request for a fixable reason, and says when the same tool failed on the baseline
-too. No error text or payload is ever shown. Never print row
+too. A GET or HEAD the vendor answers 4xx does not fail the preview when the baseline got the
+same status from the same address: the handler's own handling of it is trusted. The first version
+of an automation has no baseline, so there an expected 404 always fails: activate it first with a
+preview input that avoids the 404. A read answered 429 or 5xx fails `preview_egress_unavailable`:
+preview again. No error text or payload is ever shown. Never print row
 data from a preview copy.
 
 Browser handlers (`capabilities: ["browser"]`) preview like any other handler: the vendor session never enters the preview VM, page loads use it server-side, and every write is captured. Activation needs a pass. After a pass, run `/cynap-activate <commit-sha>`; any captured write is listed on the owner approval page.
