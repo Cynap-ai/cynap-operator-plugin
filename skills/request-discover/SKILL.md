@@ -5,6 +5,8 @@ description: Right after you claim a build Request and before you author anythin
 
 # request-discover — what already exists, before you build
 
+For committed Request work, propose the pending lineage once and send the Owner the Changes grant link. Wait for platform delivery.
+
 Use this immediately after a successful `request_operator_transition` with `verb: claim`, and
 before you author or commit anything for the Request. It tells you which Cynap Apps and which of
 this org's own existing artifacts may already deliver part of what the Owner asked for, so you do

@@ -140,64 +140,30 @@ Work in the connected Org's operator directory with an **Operator** seat.
    Org, parent, version and operation hashes with the plan. Use `/cynap-push --dry-run` for the
    intended member and use the guard again immediately before push. Keep the encoded payload
    below 6 MiB. Stop on any changed path, bytes, parent or claim.
-4. **Schema and cleanup steps, if present.** For each, write the Request number, template id and plugin version into
-   `change_overview` and include the same identity in the commit message so it is visible on
-   `workspace_get_commit`. Rerun the guard below with fresh reads and recheck the
-   live claim immediately before ordinary `/cynap-push -m "<message>"`.
-   Each unbound push requires its own Owner authorization for the exact SHA. After each activation,
-   require that SHA as the workspace base, then pull again and replan. After a schema update
-   or cleanup, require exactly the App step, which installs the final suite with the App files it checks.
-   After creating the first schema, use the cleanup procedure below.
-   If Owner review refuses the first schema commit with “first schema is not the birth candidate”,
-   discard the pending commit with `/cynap-discard` and report it to Cynap.
-   An entity-adding schema step may leave publication owed with `bootstrap_ownership_unresolved`
-   and fence Automation Actions until the App settles.
-5. **Handler steps, if present.** Each `handler` member creates the four files of one automation
-   (`automations/handlers/<id>/config.json`, `handler.ts`, `preview-input.json` and
-   `checks/<id>.check.json`) and nothing else. Push it like a schema step, with the Request number,
-   template id and plugin version in `change_overview` and the commit message. Run the candidate
-   Preview on the pushed SHA with its committed `preview-input.json` (`/cynap-preview`) and require
-   a passing verdict for that exact SHA. A failed or stale Preview leaves the commit unactivated:
-   stop, discard it with the Owner, and report. The Owner then activates the exact SHA. Pull and
-   replan after each one. A template handler is the Org's own untrusted code once pushed and passes
-   every gate an operator-authored handler passes. There is no template exemption.
-6. **App step.** Following the same dry-run and apply checks, write `.cynap/change-overview.json`
-   using `summarize-your-change`. Submit with `/cynap-push --request <number> -m "<message>"`.
-   Use `--request <number>` on the dry run as well and confirm the resolved Request. Rerun the
-   guard below with fresh reads and recheck the claim immediately before submitting.
-   Then `/cynap-propose <app-sha> --request <number>` to
-   prepare proof and propose the exact tree. The Owner approves the proposal in the Request UI.
-7. **Activation handoff for each SHA.** Verify the intended SHA is the sole pending commit.
-   On `owner_approval_required`, follow the Owner Changes link from `workspace_status`.
-   The Owner reviews the exact SHA and grants activation in Changes. Where the existing entrance
-   calls for step-up, use `/cynap-activate <sha>` and have the Owner decide. A Request approval
-   does not authorize activation. Wait for the Owner without using `--auto`.
-8. **Verify and deliver.** Call `workspace_install_eligibility` with
-   `{v: 1, mode: "settle", request_id, final_sha: <approved App SHA>}`. Require `eligible: true`, the expected
-   Request version, and `evidence.publication.tree_commit_sha` equal to the App SHA.
-   A fresh pull and template dry run must return an empty plan. Preserve the owed rows from the original receipt. Use `receipt.activation_ref`
-   with `request_operator_transition` and `verb: deliver`, passing the Request id and
-   `request_version` as `expected_state_version`. Follow any typed refusal before retrying
-   delivery. Read back the Request and confirm `delivered`.
+4. **Schema and cleanup members, if present.** Write the Request number, template id and producer plugin version in the `change_overview` and commit message. Use `--request <number>` on every dry run and push. Record the exact accepted SHA, parent, effect and operation hashes. Pull the accepted tip and replan the next member. Keep every member pending under the same Request claim.
+5. **Handler members, if present.** Push each handler with the same Request binding, and require a passing candidate Preview for its exact SHA. A failed or stale Preview stops the proposal. Pull the accepted tip and replan.
+6. **App member.** Use the same dry-run and apply checks. Push with `--request <number>` and submit one `/cynap-propose <app-sha> --request <number>` when the complete prefix is ready.
+7. **Owner consent.** Send the Owner the Changes link through the proposed App SHA. The grant must offer exactly the recorded ordered members. The Owner approves this one grant and the platform activates the members in order. Wait for the Request to become `delivered`.
+8. **Verify the delivery.** Read `workspace_install_eligibility` with `{v: 1, mode: "settle", request_id, final_sha: <approved App SHA>}`. Require `eligible: true`, the expected Request version, and `evidence.publication.tree_commit_sha` equal to the App SHA. Read the Request back as `delivered`. A fresh pull and template dry run must return an empty plan. Preserve the original receipt and its owed rows.
 
 ## Guard for every pre-write evaluation
 
 Use `workspace_install_eligibility` with `mode: "push"` on the same authenticated Org connection
 before each dry run, apply and push, including the first App-only write. Supply `claim.version`, `claim.next_parent`
-(the pulled base reference), `claim.prerequisites` (the ordered, recorded activated schema and
+(the pulled base reference), `claim.prerequisites` (the ordered, recorded accepted schema and
 cleanup members) and the original `claim.claim_ref`. Obtain the claim reference once, right after
 claiming: call the guard with `claim.prerequisites: []` and no `claim_ref`. A verified claim returns
 it as `claim.ref`, on `eligible: true` or on a `publication_unsettled` refusal; pin it and send it as
 `claim.claim_ref` on every later guard. Any call with prerequisites but no `claim_ref` refuses with
 `request_changed`. Each prerequisite contains its
 exact `sha`, `parent`, `effect` and `operations` with `op`, `path` and `sha256`. Verify each
-signed commit's author, parent, operations and activation on this Org's chain against the receipt.
+signed commit's author, parent, operations and position on this Org's chain against the receipt.
 Check expiry immediately before writing.
 
 The guard names the first thing that is wrong. `request_changed` means the version or `claim_ref` is
 stale. `claim_not_held` means this login does not hold the live claim. `base_moved` means the base is
 no longer `claim.next_parent`. `prerequisite_not_adoptable` means a declared prerequisite is not an
-activated commit of this claim. `delegation_code_unrouted` means the server met a code it cannot route; its `detail` names it.
+accepted member of this claim. `delegation_code_unrouted` means the server met a code it cannot route; its `detail` names it.
 Stop on a code this plugin does not describe, and report it.
 
 Proceed on `eligible: true` only with the same verified live claim, expected version and exact base. When
@@ -265,16 +231,16 @@ handoff before you adopt it.
 
 To clean up after creating the first schema, save the unmodified structured response from
 `workspace_get_commit` for the recorded schema SHA with `stat_only: true` and no path filter.
-Verify it is activated and contains the two recorded create operations, for `context/schema.json`
+Verify it is the accepted tip and contains the two recorded create operations, for `context/schema.json`
 and this install's temporary suite. Keep the response outside the pulled workspace. Add
 `--resume-cleanup <schema-sha> <commit-stat-json>` to both the dry run and apply against a fresh
 pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion, followed by
-`app`. After cleanup activates, prove both recorded signed prerequisites and omit the flag on the next pull. Require exactly the outstanding App member.
+`app`. After cleanup is accepted, prove both recorded signed prerequisites and omit the flag on the next pull. Require exactly the outstanding App member.
 
 | State | Action |
 |---|---|
-| `claimed` by this operator, live lease | If the verified schema or cleanup SHA is pending, resume its Owner handoff. After activation, replan from the new base. If the verified App SHA is pending, propose it. |
-| `proposed` | Wait for the Request decision on the exact App SHA. |
+| `claimed` by this operator, live lease | Continue from the verified accepted tip and replan the remaining members. If the final App SHA is pending, propose the whole lineage. |
+| `proposed` | Wait for the Owner’s Changes grant on the exact App SHA. |
 | `approved` | Follow the activation handoff for the approved App SHA, or verify and deliver if it settled. |
 | `delivered` | Read back the recorded delivery. |
 | `claimed` by this operator, lease expired, or released | Follow [Reconnecting and re-claiming](#reconnecting-and-re-claiming). |

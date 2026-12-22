@@ -15,7 +15,9 @@ re-activate, discard or re-push that commit. Check `workspace_status` again late
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" $ARGUMENTS
 ```
 
-Run this when the work is ready; do not ask in chat first. The Owner's approval on the Changes page is
+For a Request-bound Change, run `/cynap-propose` on the full pending lineage first. This command prints the exact Request proposal tip’s Changes link and exits. The Owner grants the Request in Changes; the platform activates its members and delivers the Request.
+
+For an unbound Change, run this when the work is ready; do not ask in chat first. The Owner's approval on the Changes page is
 the approval, so run it and tell the human it is waiting. See the lifecycle rule in `platform-invariants`.
 
 **The Owner approves on the Changes page** for every Org. The command opens one activation request
@@ -87,7 +89,7 @@ did not finish: re-run the same activation to resume. A commit may change only o
 
 ## `--through <sha>`: one approval for several pending commits
 
-When `next_action` offers `/cynap-activate --through <tip>`, run that instead of activating each
+For a prefix without Request-bound Changes, when `next_action` offers `/cynap-activate --through <tip>`, run that instead of activating each
 commit separately. The Owner sees the grantable prefix of the pending chain up to `<tip>` on one page,
 each commit with its own review, and approves them once; they then go live in order, oldest first.
 The server can end that prefix before `<tip>` at a commit it cannot grant yet. The page names the

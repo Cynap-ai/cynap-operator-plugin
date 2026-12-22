@@ -197,9 +197,7 @@ refuses. A claim is implementation authority, not Owner approval or paid-quote a
 Right after a successful claim, and before authoring, follow the `request-discover` skill: it
 calls `request_discover` once and tells you how to treat what comes back.
 
-Proposal proof, exact Owner approval and activation remain separate gates. Inspect their
-callable contracts before progressing. To propose an accepted Request-bound commit, run
-`/cynap-propose <commit-sha> --request <number>`. It prepares the proof and proposes in one step.
+Prepare the Request proposal with `/cynap-propose <tip-sha> --request <number>` after accepting the complete lineage. The Owner reviews and grants that proposal in Changes. Wait for the platform to confirm delivery.
 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator

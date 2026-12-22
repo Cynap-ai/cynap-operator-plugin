@@ -18,7 +18,7 @@ Run it once with that commit digest and the Request's number:
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-propose.mjs" $ARGUMENTS
 ```
 
-Proposing hands the commit to the Owner for review. It does not approve or activate anything.
+Propose the exact tip of the Request’s pending Changes. The Owner reviews the Request’s Changes grant and approves its activation there. The platform delivers the Request after the approved tip is selected.
 
 ## What it does
 

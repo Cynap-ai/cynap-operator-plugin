@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activatedOnChain, describeReady, parseActivateArgs, readActivationAction, readinessOf, runActivationFlow, settleActivation,
+  activatedOnChain, describeReady, parseActivateArgs, readActivationAction, requestGrantHandoff, readinessOf, runActivationFlow, settleActivation,
 } from '../bin/cynap-activate.mjs';
 
 const SHA = 'c'.repeat(64);
@@ -197,4 +197,24 @@ test('settleActivation: a recorded failure names its code; an unsettled commit i
   const unknown = await settleActivation({ slug: 'cynap-e2e', commitSha: SHA, intervalMs: 10, waitMs: 20, wait: async () => {},
     fetchImpl: async () => statusAnswer({ ok: true, base_ref: { kind: 'commit', value: B }, pending: [{ commit_sha: SHA, state: 'activating' }] }) });
   assert.deepEqual(unknown, { ok: false, code: 'activation_outcome_unknown', commit_sha: SHA });
+});
+
+
+test('Request-bound activation hands off the exact proposal tip without opening activation', async () => {
+  const tip = 'b'.repeat(64);
+  const calls = [];
+  const fetchImpl = async (_url, request) => {
+    const { params } = JSON.parse(request.body);
+    calls.push(params.name);
+    const result = params.name === 'workspace_status'
+      ? { ok: true, chain: [{ sha: SHA }, { sha: tip }], changes_url: 'https://app.cynap.ai/cynap-e2e/changes' }
+      : params.name === 'workspace_get_commit' ? { ok: true, commit: { request_id: 'req-1' } }
+        : { request: { id: 'req-1', state: 'proposed', proposal_ref: tip } };
+    return { ok: true, json: async () => ({ result: { content: [{ type: 'text', text: JSON.stringify(result) }] } }) };
+  };
+  assert.deepEqual(await requestGrantHandoff({ slug: 'cynap-e2e', commitSha: SHA, fetchImpl }), {
+    ok: false, code: 'request_owner_consent_required', commit_sha: tip,
+    changes_url: `https://app.cynap.ai/cynap-e2e/changes?through=${tip}`,
+  });
+  assert.deepEqual(calls, ['workspace_status', 'workspace_get_commit', 'request_get']);
 });

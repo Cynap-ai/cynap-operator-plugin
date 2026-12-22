@@ -197,7 +197,7 @@ test('apply hands off merge and ownership conflicts before writing, including on
   }
 });
 
-test('apply resumes cleanup only for the temporary suite created by its activated schema commit', (t) => {
+test('apply resumes cleanup for the exact accepted schema member and temporary suite', (t) => {
   const existingSuite = json({ id: 'pipeline-crm-schema-install', assertions: [{ op: 'file_exists', file: 'solutions.json' }] });
   const dir = pulled(t, { tree: { 'solutions.json': '[]\n', [TEMP_SUITE]: existingSuite } });
   const stage = 'checks/pipeline-crm-schema-install-1.check.json';
@@ -250,6 +250,7 @@ test('apply resumes cleanup only for the temporary suite created by its activate
   const wrongBase = run([...args, '--resume-cleanup', 'b'.repeat(64), receiptPath], { cwd: fresh });
   assert.equal(wrongBase.status, 1, wrongBase.stdout);
   assert.equal(wrongBase.report.code, 'input_invalid');
+  writeFileSync(receiptPath, json({ ...receipt, state: 'pending', commit: { request_id: 'request-1' } }));
   const cleanup = run([...args, ...resume], { cwd: fresh });
   assert.equal(cleanup.status, 0, cleanup.stdout);
   assert.deepEqual(stepPaths(cleanup.report.step), { effect: 'checks_cleanup', operations: [{ op: 'delete', path: stage }] });

@@ -112,6 +112,38 @@ export async function readActivationAction({ slug, commitSha, fetchImpl = fetch 
     changesUrl: typeof status.changes_url === 'string' ? status.changes_url : null };
 }
 
+/** A Request-bound Change receives its activation authority only through its Request's Changes grant. */
+export async function requestGrantHandoff({ slug, commitSha, includePrefix = false, fetchImpl = fetch }) {
+  const proxyUrl = `http://127.0.0.1:${stablePortForSlug(slug)}/mcp`;
+  const call = (name, args) => mcpCall(proxyUrl, name, args, { fetchImpl });
+  const status = await call('workspace_status', {});
+  if (status?.ok !== true) throw new Error('workspace status unavailable');
+  const ordered = (status.chain ?? []).map(({ sha }) => sha);
+  const end = ordered.indexOf(commitSha);
+  if (includePrefix && end < 0) throw new Error('commit is not pending in this workspace');
+  const members = includePrefix ? ordered.slice(0, end + 1) : [commitSha];
+  for (const sha of members) {
+    const view = await call('workspace_get_commit', { sha, stat_only: true });
+    if (view?.ok !== true || !view.commit || !Object.hasOwn(view.commit, 'request_id')) {
+      throw new Error('commit Request binding unavailable');
+    }
+    const requestId = view.commit.request_id;
+    if (requestId === null) continue;
+    if (typeof requestId !== 'string' || requestId.length === 0) throw new Error('invalid commit Request binding');
+    const { request } = await call('request_get', { id: requestId });
+    if (request?.id !== requestId) throw new Error('Request binding unavailable');
+    const tip = request.proposal_ref;
+    if (!SHA.test(tip ?? '') || !['proposed', 'approved'].includes(request.state)) {
+      return { ok: false, code: 'request_not_proposed', commit_sha: sha };
+    }
+    const url = typeof status.changes_url === 'string' ? new URL(status.changes_url, 'https://app.cynap.ai') : null;
+    if (url) url.search = `?through=${tip}`;
+    return { ok: false, code: 'request_owner_consent_required', commit_sha: tip,
+      ...(url ? { changes_url: url.href } : {}) };
+  }
+  return null;
+}
+
 /** How long `--auto` follows the chain for the accepted grant to start the commit. */
 export const GRANT_APPROVAL_WAIT_MS = 15 * 60 * 1000;
 
@@ -394,9 +426,10 @@ export async function main(argv = process.argv.slice(2)) {
   const onOpened = () => { if (!json) process.stdout.write(describeOpened()); };
   const onSlow = (opened) => { if (!json) process.stdout.write(describeSlow(opened.url)); };
   const flow = { slug, onProgress, onOpened, onSlow, onStep };
-  const raw = argv.includes('--through')
+  const handoff = await requestGrantHandoff({ slug, commitSha: args.commitSha, includePrefix: args.auto || argv.includes('--through') });
+  const raw = handoff ?? (argv.includes('--through')
     ? await runThroughFlow({ ...flow, throughSha: args.commitSha })
-    : await runActivationFlow({ ...flow, commitSha: args.commitSha, auto: args.auto });
+    : await runActivationFlow({ ...flow, commitSha: args.commitSha, auto: args.auto }));
   if (Array.isArray(raw?.members) && typeof raw?.through === 'string') return printChain(safeChainReport(raw), json);
   const result = operatorEffectOutput(raw);
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
