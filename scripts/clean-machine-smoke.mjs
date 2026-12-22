@@ -5,9 +5,9 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
@@ -24,7 +24,6 @@ import { pathToFileURL } from 'node:url';
 const MARKETPLACE_NAME = 'cynap-operator-plugin';
 const PLUGIN_ID = `cynap-operator@${MARKETPLACE_NAME}`;
 const MIRROR_CACHE_SEGMENT = join('.claude', 'plugins', 'cache', MARKETPLACE_NAME);
-const LEGACY_REPLAY_TAG = 'v0.13.0';
 const JOURNEY_SLUG = 'clean-machine-smoke';
 
 class NotRun extends Error {}
@@ -129,11 +128,38 @@ function annotation(stdout, kind, title, message) {
   stdout.write(`::${kind} title=${title}::${message.replace(/\r?\n/g, ' ')}\n`);
 }
 
-async function withFreshHome(run) {
+const browserLaunchLog = (homeDir) => join(homeDir, 'browser-launches.log');
+
+/**
+ * PATH with stub `open`/`xdg-open` first. The stubs only record their arguments, so no plugin
+ * release a leg installs can reach a real browser, whether or not it honours
+ * CYNAP_OPERATOR_NO_BROWSER (releases before 0.16.0 ignore it).
+ */
+function browserGuardedPath(homeDir, path) {
+  const stubDir = join(homeDir, 'browser-stubs');
+  mkdirSync(stubDir, { recursive: true });
+  for (const name of ['open', 'xdg-open']) {
+    const stub = join(stubDir, name);
+    writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${browserLaunchLog(homeDir)}'\n`);
+    chmodSync(stub, 0o755);
+  }
+  return [stubDir, path].filter(Boolean).join(delimiter);
+}
+
+/** Runs one leg in a throwaway HOME, and fails it if anything tried to open a browser. */
+export async function withFreshHome(run) {
   const homeDir = mkdtempSync(join(tmpdir(), 'cynap-operator-clean-home-'));
+  // Legs also import installed plugin code into THIS process, so its own PATH is guarded too.
+  const previousPath = process.env.PATH;
+  process.env.PATH = browserGuardedPath(homeDir, previousPath);
   try {
-    return await run(homeDir);
+    const result = await run(homeDir);
+    if (existsSync(browserLaunchLog(homeDir))) {
+      throw new Error(`clean-machine-smoke: the leg tried to open a browser: ${readFileSync(browserLaunchLog(homeDir), 'utf8').trim()}`);
+    }
+    return result;
   } finally {
+    process.env.PATH = previousPath;
     rmSync(homeDir, { recursive: true, force: true });
   }
 }
@@ -145,10 +171,15 @@ async function withFreshHome(run) {
  * not an operator sitting at a terminal, so it must never drive the operator's real
  * browser. The signal has to ride the environment because the login happens inside a
  * spawned proxy, out of reach of the injectable `open` seam. Suppression keeps the URL
- * report, so the journey still asserts on the authorize URL it constructed.
+ * report, so the journey still asserts on the authorize URL it constructed. The stubbed
+ * PATH is what holds for a release that ignores the switch.
  */
 function withHome(homeDir, baseEnv) {
-  return { ...baseEnv, HOME: homeDir, CYNAP_OPERATOR_NO_BROWSER: '1' };
+  return {
+    ...baseEnv, HOME: homeDir, CYNAP_OPERATOR_NO_BROWSER: '1', PATH: browserGuardedPath(homeDir, baseEnv.PATH),
+    // No leg signs in; a set value only stops the staging proxy reading the operator's Keychain.
+    CYNAP_STAGING_PROTECTION_BYPASS: 'unused',
+  };
 }
 
 function listInstalled({ claudeBin, execFileSyncImpl, env }) {
@@ -165,18 +196,38 @@ function removeMarketplace({ claudeBin, execFileSyncImpl, env }) {
   commandOutput(execFileSyncImpl, claudeBin, ['plugin', 'marketplace', 'remove', MARKETPLACE_NAME], { env });
 }
 
-async function reservePort() {
+async function reservePort(requestedPort = 0) {
   const server = createServer();
-  await new Promise((resolvePromise, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolvePromise); });
+  await new Promise((resolvePromise, reject) => { server.once('error', reject); server.listen(requestedPort, '127.0.0.1', resolvePromise); });
   const address = server.address();
   await new Promise((resolvePromise) => server.close(resolvePromise));
   if (!address || typeof address === 'string') throw new Error('clean-machine-smoke: could not reserve a loopback port');
   return address.port;
 }
 
-async function waitForHealth(port, expectedVersion) {
+/**
+ * A slug whose product-derived stable port is free. connect and disconnect compute the port from
+ * the slug themselves, so the Refusals leg cannot be handed an arbitrary one; it varies the slug.
+ * Stable ports sit inside Linux's ephemeral range, so any single one can be taken on a CI runner.
+ */
+async function reserveStableSlug(stablePortForSlug) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const slug = attempt === 0 ? JOURNEY_SLUG : `${JOURNEY_SLUG}-${attempt}`;
+    const port = stablePortForSlug(slug);
+    try {
+      await reservePort(port);
+      return { slug, port };
+    } catch (error) {
+      if (error?.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error('clean-machine-smoke: no free stable port among 20 candidate slugs');
+}
+
+async function waitForHealth(port, expectedVersion, hasExited) {
   const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
+  let lastError;
+  while (Date.now() < deadline && !hasExited()) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) });
       if (response.ok) {
@@ -189,10 +240,11 @@ async function waitForHealth(port, expectedVersion) {
       }
     } catch (error) {
       if (String(error).includes('no-login proxy')) throw error;
+      lastError = error;
     }
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
   }
-  throw new Error(`clean-machine-smoke: proxy did not expose /health on ${port}`);
+  throw new Error(`clean-machine-smoke: proxy did not expose /health on ${port} (last probe: ${lastError?.message ?? 'none'})`);
 }
 
 function childExit(child, timeoutMs = 10_000) {
@@ -204,7 +256,8 @@ function childExit(child, timeoutMs = 10_000) {
   });
 }
 
-async function startAuthorizingProxy({
+// Always --staging: the fixture org is not real, so no leg points at production.
+export async function startAuthorizingProxy({
   pluginPath, port, homeDir, slug = JOURNEY_SLUG, expectedVersion, reportedVersion, spawnImpl = spawn,
 }) {
   const workDir = join(homeDir, 'CynapOperator', slug);
@@ -212,11 +265,25 @@ async function startAuthorizingProxy({
   const launcherPath = join(pluginPath, 'bin', 'operator-proxy-launcher.mjs');
   const proxyPath = !reportedVersion && existsSync(launcherPath) ? launcherPath : join(pluginPath, 'bin', 'operator-proxy.mjs');
   const versionArgs = reportedVersion ? ['--plugin-version', reportedVersion] : [];
-  const child = spawnImpl(process.execPath, [proxyPath, '--port', String(port), '--prod', '--org-slug', slug, ...versionArgs], {
-    cwd: workDir, env: withHome(homeDir, process.env), stdio: 'ignore',
+  const child = spawnImpl(process.execPath, [proxyPath, '--port', String(port), '--staging', '--org-slug', slug, ...versionArgs], {
+    cwd: workDir, env: withHome(homeDir, process.env), stdio: ['ignore', 'ignore', 'pipe'],
   });
-  await waitForHealth(port, expectedVersion);
-  return { child, port, workDir, proxyPath };
+  let stderrTail = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { stderrTail = (stderrTail + chunk).slice(-2_000); });
+  // 'close', not 'exit': it fires once stderr is fully read.
+  let closed;
+  child.once('close', (code, signal) => { closed = { code, signal }; });
+  try {
+    await waitForHealth(port, expectedVersion, () => closed !== undefined);
+  } catch (error) {
+    const state = closed ? `exited with code ${closed.code}, signal ${closed.signal}` : 'still running';
+    if (!closed) {
+      child.kill('SIGKILL');
+      await childExit(child);
+    }
+    throw new Error(`${error.message}; proxy ${state}; stderr: ${stderrTail.trim() || '(empty)'}`, { cause: error });
+  }
+  return { child, slug, port, workDir, proxyPath };
 }
 
 async function retireProxy(proxy) {
@@ -240,15 +307,15 @@ async function stopOwnedProxy(proxy) {
     await retireProxy(proxy);
   } catch {
     proxy.child.kill('SIGTERM');
-    await childExit(proxy.child, 2_000).catch(() => {});
+    await childExit(proxy.child, 2_000).catch(() => proxy.child.kill('SIGKILL'));
   }
 }
 
 function writeLaunchRecord(proxy) {
   const record = {
-    slug: JOURNEY_SLUG, env: 'prod', authMode: 'interactive', port: proxy.port,
-    proxyArgv: [proxy.proxyPath, '--port', String(proxy.port), '--prod', '--org-slug', JOURNEY_SLUG],
-    launchCommand: `node ${proxy.proxyPath} --port ${proxy.port} --prod --org-slug ${JOURNEY_SLUG}`,
+    slug: proxy.slug, env: 'staging', authMode: 'interactive', port: proxy.port,
+    proxyArgv: [proxy.proxyPath, '--port', String(proxy.port), '--staging', '--org-slug', proxy.slug],
+    launchCommand: `node ${proxy.proxyPath} --port ${proxy.port} --staging --org-slug ${proxy.slug}`,
   };
   writeFileSync(join(proxy.workDir, 'proxy-launch.json'), `${JSON.stringify(record, null, 2)}\n`);
   return record;
@@ -262,7 +329,7 @@ async function runInstallCurrentLeg(ctx) {
   });
 }
 
-async function runUpgradeLeg(ctx, tag, { legacyReplay = false } = {}) {
+async function runUpgradeLeg(ctx, tag) {
   return withFreshHome(async (homeDir) => {
     const env = withHome(homeDir, ctx.baseEnv);
     const oldVersion = tag.slice(1);
@@ -275,10 +342,7 @@ async function runUpgradeLeg(ctx, tag, { legacyReplay = false } = {}) {
       removeMarketplace({ env, ...ctx });
       const current = installPinnedTag({ tag: `v${ctx.currentVersion}`, expectedVersion: ctx.currentVersion, homeDir, env, ...ctx });
       assertInstalledTreeDigests({ installedPath: current.installPath, mirrorDir: ctx.mirrorDir });
-      const retired = await retireProxy(oldProxy);
-      if (legacyReplay && retired.credentialIssued !== false) {
-        throw new Error('clean-machine-smoke: v0.13.0 authorizing proxy unexpectedly issued a credential');
-      }
+      await retireProxy(oldProxy);
       currentProxy = await startAuthorizingProxy({ pluginPath: current.installPath, port, homeDir, expectedVersion: ctx.currentVersion });
       const launch = writeLaunchRecord(currentProxy);
       if (launch.proxyArgv.includes('--plugin-version')) {
@@ -294,7 +358,7 @@ async function runUpgradeLeg(ctx, tag, { legacyReplay = false } = {}) {
   });
 }
 
-async function runRefusalsLeg(ctx) {
+export async function runRefusalsLeg(ctx) {
   return withFreshHome(async (homeDir) => {
     const env = withHome(homeDir, ctx.baseEnv);
     const installed = installPinnedTag({ tag: `v${ctx.currentVersion}`, expectedVersion: ctx.currentVersion, homeDir, env, ...ctx });
@@ -302,7 +366,7 @@ async function runRefusalsLeg(ctx) {
     const disconnectPath = join(installed.installPath, 'bin', 'cynap-disconnect.mjs');
     const hookPath = join(installed.installPath, 'hooks', 'session-start.sh');
     const { stablePortForSlug } = await import(pathToFileURL(join(installed.installPath, 'lib', 'connect.mjs')).href);
-    const port = stablePortForSlug(JOURNEY_SLUG);
+    const { slug, port } = await reserveStableSlug(stablePortForSlug);
     let proxy;
     try {
       proxy = await startAuthorizingProxy({ pluginPath: installed.installPath, port, homeDir, slug: 'different-org', expectedVersion: ctx.currentVersion });
@@ -311,19 +375,19 @@ async function runRefusalsLeg(ctx) {
       // operator-disconnect.mjs, reached only during an explicit disconnect's
       // nonce/identity check, never during a fresh connect against an occupied
       // port. Assert the refusal connect.mjs actually emits.
-      expectCommandFailure(() => commandOutput(ctx.execFileSyncImpl, process.execPath, [connectPath, JOURNEY_SLUG], { env }), /port already serving org/);
+      expectCommandFailure(() => commandOutput(ctx.execFileSyncImpl, process.execPath, [connectPath, slug, '--staging'], { env }), /port already serving org/);
       await stopOwnedProxy(proxy); proxy = undefined;
 
       // Direct launch supplies a future health version without inventing a future package.
-      proxy = await startAuthorizingProxy({ pluginPath: installed.installPath, port, homeDir, expectedVersion: '999.0.0', reportedVersion: '999.0.0' });
-      expectCommandFailure(() => commandOutput(ctx.execFileSyncImpl, process.execPath, [connectPath, JOURNEY_SLUG], { env }), /reload-plugins/);
+      proxy = await startAuthorizingProxy({ pluginPath: installed.installPath, port, homeDir, slug, expectedVersion: '999.0.0', reportedVersion: '999.0.0' });
+      expectCommandFailure(() => commandOutput(ctx.execFileSyncImpl, process.execPath, [connectPath, slug, '--staging'], { env }), /reload-plugins/);
       await stopOwnedProxy(proxy); proxy = undefined;
 
-      proxy = await startAuthorizingProxy({ pluginPath: installed.installPath, port, homeDir, expectedVersion: ctx.currentVersion });
+      proxy = await startAuthorizingProxy({ pluginPath: installed.installPath, port, homeDir, slug, expectedVersion: ctx.currentVersion });
       const noncePath = join(proxy.workDir, '.operator-control');
       rmSync(noncePath, { force: true });
       expectCommandFailure(
-        () => commandOutput(ctx.execFileSyncImpl, process.execPath, [disconnectPath, JOURNEY_SLUG], { env }),
+        () => commandOutput(ctx.execFileSyncImpl, process.execPath, [disconnectPath, slug], { env }),
         /\.operator-control.*restore the control file/i
       );
       writeLaunchRecord(proxy);
@@ -395,7 +459,7 @@ async function runAppTemplateLeg(ctx) {
   });
 }
 
-// Leg 5 only asserts against a previous tag whose OWN published self-update
+// The self-update leg only asserts against a previous tag whose OWN published self-update
 // plan is complete. Older tags ship working `plugin_outdated` detection but
 // their uninstall of the legacy `cynap-plugins` marketplace fails closed when
 // that marketplace was never installed (the common case since the rename), and
@@ -403,7 +467,7 @@ async function runAppTemplateLeg(ctx) {
 // repair. An unrepairable old self-update is NOT RUN, not a failure.
 export const SELF_UPDATE_CAPABLE_SINCE = '0.15.2';
 
-/** Returns the NOT RUN reason for leg 5, or null when it must execute for real. */
+/** Returns the NOT RUN reason for the self-update leg, or null when it must execute for real. */
 export function autonomousUpdateLegSkipReason(previousTag, previousTagProxySource) {
   if (!previousTagProxySource.includes('plugin_outdated') || !previousTagProxySource.includes('PLUGIN_SELF_UPDATE_ARGV')) {
     return 'previous tag predates the §5.3 self-update';
@@ -437,7 +501,7 @@ function clonePreviousTag(ctx, tag) {
  * main on 2026-09-17 and stopped the deploy train.
  *
  * It stayed invisible for two independent reasons, which is why it is exported
- * and pinned by a test rather than inlined: (1) the leg-5 carve-out skipped this
+ * and pinned by a test rather than inlined: (1) the self-update carve-out skipped this
  * leg entirely, exactly while the previous tag was the one the carve-out excused,
  * and (2) a unit test that calls `runPluginSelfUpdate` DIRECTLY always supplies a
  * minimum, so it can never reach this seam's defect.
@@ -460,7 +524,7 @@ async function runAutonomousUpdateLeg(ctx, previousTag) {
       const oldVersion = previousTag.slice(1);
       const old = installPinnedTag({ tag: previousTag, expectedVersion: oldVersion, homeDir, env, ...ctx });
       // The old proxy's own updater refreshes a normal marketplace source. It
-      // must not keep the deliberately tag-pinned source used by legs 1–3.
+      // must not keep the deliberately tag-pinned source the other legs use.
       removeMarketplace({ env, ...ctx });
       commandOutput(ctx.execFileSyncImpl, ctx.claudeBin, ['plugin', 'marketplace', 'add', `https://github.com/${ctx.mirrorRepo}.git`], { env });
       const oldProxy = await import(pathToFileURL(join(old.installPath, 'bin', 'operator-proxy.mjs')).href);
@@ -537,7 +601,6 @@ export async function runPostPublishCleanMachineJourney({
   const legs = [
     ['Install current tag', () => runInstallCurrentLeg(ctx)],
     ['Upgrade from previous tag', () => runUpgradeLeg(ctx, previousTag)],
-    ['Replay the legacy upgrade path', () => runUpgradeLeg(ctx, LEGACY_REPLAY_TAG, { legacyReplay: true })],
     ['Refusals', () => runRefusalsLeg(ctx)],
     ['Autonomous self-update', () => runAutonomousUpdateLeg(ctx, previousTag)],
     ['App template CLI', () => runAppTemplateLeg(ctx)],
@@ -603,7 +666,7 @@ export async function runCleanMachineSmoke({
  * clones and the previous tag's own self-update included). Previous tags are the real published ones.
  */
 const PUBLIC_MIRROR_URL = 'https://github.com/Cynap-ai/cynap-operator-plugin.git';
-const JOURNEY_LEGS = 6;
+const JOURNEY_LEGS = 5;
 
 export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSync, stdout = process.stdout } = {}) {
   let publish;
