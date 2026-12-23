@@ -38,7 +38,9 @@
         "reaches": [
           "knowledge.batchQuery",
           "knowledge.queryData",
-          "knowledge.executeSql"
+          "knowledge.executeSql",
+          "knowledge.advancedQuery",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",
@@ -100,7 +102,9 @@
         "reaches": [
           "knowledge.batchQuery",
           "knowledge.queryData",
-          "knowledge.executeSql"
+          "knowledge.executeSql",
+          "knowledge.advancedQuery",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",
@@ -148,8 +152,8 @@
         "handler_action": "cancel",
         "reaches": [
           "knowledge.batchQuery",
-          "knowledge.queryData",
-          "knowledge.executeSql"
+          "knowledge.executeSql",
+          "knowledge.advancedQuery"
         ],
         "input_schema": {
           "type": "object",

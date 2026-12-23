@@ -35,8 +35,8 @@
         "risk": "read",
         "handler_action": "preview_quote",
         "reaches": [
-          "knowledge.batchQuery",
-          "knowledge.queryData"
+          "knowledge.queryData",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",
@@ -138,7 +138,9 @@
         "handler_action": "preview_payment_request",
         "reaches": [
           "knowledge.batchQuery",
-          "knowledge.queryData"
+          "knowledge.queryData",
+          "knowledge.advancedQuery",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",
@@ -204,7 +206,8 @@
         "risk": "read",
         "handler_action": "list_documents",
         "reaches": [
-          "knowledge.batchQuery"
+          "knowledge.batchQuery",
+          "knowledge.advancedQuery"
         ],
         "input_schema": {
           "type": "object",
@@ -238,7 +241,8 @@
         "risk": "read",
         "handler_action": "get_document",
         "reaches": [
-          "knowledge.batchQuery"
+          "knowledge.batchQuery",
+          "knowledge.advancedQuery"
         ],
         "input_schema": {
           "type": "object",

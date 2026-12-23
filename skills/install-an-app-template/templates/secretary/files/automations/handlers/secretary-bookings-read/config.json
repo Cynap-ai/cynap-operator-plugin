@@ -36,7 +36,9 @@
         "handler_action": "list_free_slots",
         "reaches": [
           "knowledge.batchQuery",
-          "knowledge.queryData"
+          "knowledge.queryData",
+          "knowledge.advancedQuery",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",
@@ -71,7 +73,9 @@
         "handler_action": "list_upcoming_bookings",
         "reaches": [
           "knowledge.batchQuery",
-          "knowledge.queryData"
+          "knowledge.queryData",
+          "knowledge.advancedQuery",
+          "get_context"
         ],
         "input_schema": {
           "type": "object",

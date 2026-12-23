@@ -39,7 +39,10 @@
         "reaches": [
           "knowledge.batchQuery",
           "knowledge.queryData",
-          "knowledge.executeSql"
+          "knowledge.executeSql",
+          "knowledge.advancedQuery",
+          "get_context",
+          "knowledge_entity_schema"
         ],
         "input_schema": {
           "type": "object",
@@ -149,7 +152,10 @@
         "reaches": [
           "knowledge.batchQuery",
           "knowledge.queryData",
-          "knowledge.executeSql"
+          "knowledge.executeSql",
+          "knowledge.advancedQuery",
+          "get_context",
+          "knowledge_entity_schema"
         ],
         "input_schema": {
           "type": "object",
