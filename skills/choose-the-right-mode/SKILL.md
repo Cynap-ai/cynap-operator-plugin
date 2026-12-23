@@ -46,6 +46,8 @@ a new Request.
    (reapers, drift-check, cleanup stay hardcoded platform jobs — those are
    the platform's decisions, not customer config). See
    `author-a-deterministic-automation`.
+   **Exception:** a tool the operator context lists as `keyTool.<id>` can be read only from
+   **`code_execution`**, even for a plain scheduled sync.
 
 3. **Otherwise — everything else**: classification/extraction plus
    deterministic TypeScript logic (parsing, validation, a fixed decision
