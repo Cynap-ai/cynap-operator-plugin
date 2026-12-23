@@ -642,7 +642,9 @@ export async function runCleanMachineSmoke({
   const resolvedSourceDir = sourceDir ?? pluginRoot;
   const destDir = mkdtempSync(join(tmpdir(), 'cynap-clean-machine-smoke-'));
   try {
-    projectTree({ sourceDir: resolvedSourceDir, destDir });
+    // This leg publishes nothing, so the source baseline is version enough and needs no network.
+    const { version } = JSON.parse(readFileSync(join(resolvedSourceDir, '.claude-plugin', 'plugin.json'), 'utf8'));
+    projectTree({ sourceDir: resolvedSourceDir, destDir, version });
     const probePath = join(destDir, 'scripts', 'version-probe.mjs');
     execFileSyncImpl(process.execPath, [probePath], { cwd: destDir, stdio: 'inherit' });
     stdout.write(`[clean-machine-smoke] PASS — the projected mirror at ${destDir} passed its own shipped version-probe.mjs\n`);
@@ -663,21 +665,21 @@ export async function runCleanMachineSmoke({
  * The current version is not published yet, so a local clone of the public mirror gets the
  * projection committed and tagged on top, exactly as a publish would, and git's `insteadOf`
  * redirects the public mirror URL to it for every command the journey runs (the CLI's marketplace
- * clones and the previous tag's own self-update included). Previous tags are the real published ones.
+ * clones and the previous tag's own self-update included). Previous tags are the real published ones,
+ * and the version is the next one after them, so the upgrade leg always moves to a higher release.
  */
 const PUBLIC_MIRROR_URL = 'https://github.com/Cynap-ai/cynap-operator-plugin.git';
 const JOURNEY_LEGS = 5;
 
 export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSync, stdout = process.stdout } = {}) {
   let publish;
-  let pluginRoot;
+  let releaseVersion;
   try {
     ({ publish } = await import('./publish-public-mirror.mjs'));
-    ({ PLUGIN_ROOT: pluginRoot } = await import('./mirror-projection.mjs'));
+    releaseVersion = await import('./release-version.mjs');
   } catch {
     throw new Error('clean-machine-smoke: --local-projection needs the monorepo source tree (the projection machinery is absent)');
   }
-  const { version } = JSON.parse(readFileSync(join(pluginRoot, '.claude-plugin', 'plugin.json'), 'utf8'));
   // realpath: under a symlinked tmpdir (macOS /var -> /private/var) the projected script's own
   // entry-point check is false, and it would exit 0 having run nothing.
   const workDir = realpathSync(mkdtempSync(join(tmpdir(), 'cynap-clean-machine-projection-')));
@@ -690,13 +692,14 @@ export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSyn
   // the pack", main red at 569fd5d1f3). The journey must start from what github.com serves.
   const cleanGitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   try {
-    publish({ destDir });
     git(['clone', '--quiet', PUBLIC_MIRROR_URL, mirrorClone], workDir, cleanGitEnv);
+    const version = releaseVersion.nextVersion(releaseVersion.readMirrorTags(mirrorClone), releaseVersion.readMinCompatibleVersion());
+    publish({ destDir, version });
     git(['rm', '-r', '--quiet', '.'], mirrorClone);
     cpSync(destDir, mirrorClone, { recursive: true });
     git(['add', '-A'], mirrorClone);
     git(['commit', '--quiet', '--allow-empty', '-m', `release v${version} (local projection)`], mirrorClone);
-    git(['tag', '--force', '-a', `v${version}`, '-m', `v${version} (local projection)`], mirrorClone);
+    git(['tag', '-a', `v${version}`, '-m', `v${version} (local projection)`], mirrorClone);
     const env = {
       ...process.env,
       // The legs spawn proxies from installs under tmpdir; a symlinked tmpdir breaks their
