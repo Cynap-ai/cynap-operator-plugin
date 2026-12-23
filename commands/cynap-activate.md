@@ -1,13 +1,13 @@
 ---
-description: Request owner step-up and activate an accepted Cynap workspace commit.
+description: Make an accepted Cynap workspace commit live. The Owner approves once on the Changes page.
 argument-hint: "<commit-sha> [--auto] | --through <commit-sha>"
 ---
 
 # /cynap-activate
 
 Use this when `workspace_commit` or `workspace_status` returns
-`next_action.kind: step_up_and_activate` or `handler_preview_required`. Run it once with that
-commit digest.
+`next_action.kind: step_up_and_activate` or `handler_preview_required`. Run it once with the
+digest of the last commit you want live.
 `next_action.kind: reconciling` means the platform is finishing a stalled activation: do not
 re-activate, discard or re-push that commit. Check `workspace_status` again later.
 
@@ -20,41 +20,53 @@ For a Request-bound Change, run `/cynap-propose` on the full pending lineage fir
 For an unbound Change, run this when the work is ready; do not ask in chat first. The Owner's approval on the Changes page is
 the approval, so run it and tell the human it is waiting. See the lifecycle rule in `platform-invariants`.
 
-**The Owner approves on the Changes page** for every Org. The command opens one activation request
-for this commit (the proxy opens its Changes page in the browser), prints the link, and checks the
-request every 5 seconds for up to 15 minutes. An Owner approves there with a fresh authenticator
-(TOTP) code; once approved, the command follows the activation and prints one line per commit.
+**Run it in the background.** It waits with no time limit until the commit is live, which can take hours. Redirect its
+output to a file. Read that file for the approval link, and again when the command ends. If the process is killed, nothing is lost: run the same command again
+and it picks up. Run on a commit that is already live, it prints `already live` and exits 0.
 
-Only an Owner of the connected Org can approve from an operator session. Refusals, each with its
-own `next:` line:
+What it does, for the commit you name and every pending commit before it:
 
-- `owner_seat_required`: you are not an Owner of this Org. Ask an Owner to approve at the printed
-  Changes link.
-- `operator_request_expired`: 15 minutes passed, or a newer request replaced it. Re-run the command.
-- `operator_request_revoked`: the operator credential was revoked or expired. `/cynap-connect`,
-  then re-run.
-- `operator_request_target_changed`: a newer commit arrived after the request opened. Run `/cynap-status`,
-  then re-run.
-- `operator_request_consumed`: this request was already used for a different approval. Run
-  `/cynap-status`, then re-run the command to open a new one.
-- `step_up_factor_required`: the Owner has no authenticator app. Enrol one at Settings → Security,
-  then approve on the Changes page. After two minutes of waiting the command prints this hint too.
-- `operator_step_up_required`: the code was not accepted; the page asks for a new one.
+1. Previews every handler commit, oldest first. The first preview that does not pass stops the command before any page
+   opens. It prints only the verdict code, fixed operator text, and effect kinds with counts. Never show preview row data.
+2. Opens the Changes page once and prints its link. An Owner approves all of those commits there with one click.
+   With `CYNAP_OPERATOR_NO_BROWSER=1` in this command's own environment it opens nothing and only prints the link.
+3. Prints one line per commit as they go live, oldest first, and exits 0 when the named commit is live.
 
-`--auto` is for the platform test Org only: the portal accepts the pending prefix as its seeded
-Owner persona, or refuses with `automatic_grant_refused` and a reason. When earlier commits are
-still pending (`blocked_by_chain`), `--auto <tip>` makes one grant for the whole chain up to that
-commit, oldest first, and reports it like `--through`. `grant_approval_pending` means the grant
-was accepted but the commit did not start activating within the wait; run `/cynap-status`.
+A first commit that goes live by itself is waited for; the page opens only for the rest.
 
-A dropped local connection is retried up to three times within ten seconds, then reported as
-`proxy_unreachable` with the socket error code. The approval page still works on Changes.
+If the Owner approves fewer commits than you named, the command follows them, then prints the link again for the rest.
+It opens no second tab. If a commit needs a new preview during the wait, the command runs it.
 
-The command reads `workspace_status` first. On `handler_preview_required`, it starts each
-preview with `{orgSlug, automationId, commitSha}`, prints the running attempt or its `waiting` queue position and the attempt
-id, and polls status with bounded backoff. After a pass it re-reads `workspace_status`;
-only `step_up_and_activate` opens the Owner's approval request. On fail it stops with only the verdict
-code, fixed operator text, and effect kinds with counts. Never show preview row data.
+If the proxy is away (an update, a restart, a new sign-in) or the platform answers 429, 502, 503 or 504, the command says
+so once and keeps waiting. If the operator session ended, finish the sign-in in the browser (`/cynap-status` opens it again) and it carries on.
+An approval already given does not depend on the session.
+
+It exits 1, with a reason, when:
+
+- `owner_seat_required`: this seat cannot approve. Send an Owner the printed Changes link. After the approval, run the
+  command again to follow it.
+- `activation_stopped` or `activation_expired`: the approval ended before the commit went live. The output names where it
+  stopped, why, and what is still pending. The Owner can Retry on the Changes page; then run the command again. An
+  approval that had already ended when the command started is printed once and does not end the run. A commit that had
+  already started when its approval ended is finished by the platform, so the command keeps waiting for it.
+- `commit_not_on_chain`: the commit may have been discarded, or have gone live more than 50 activations ago. Run
+  `/cynap-status`.
+- A preview could not start, for example `preview_daily_cap` or `preview_queue_full`. The line says when to run again.
+- A read failed for another reason. The line gives it. An approval on the Changes page is not affected: run the same
+  command again.
+- `not_activated (<next action>)`: the first pending commit needs something else first.
+
+`the chain is frozen` means a platform admin must release it. Do the read-only diagnosis it names.
+
+`--auto` is for the platform test Org only: the portal accepts the pending commits up to this one as its seeded
+Owner persona, or refuses with `automatic_grant_refused` and a reason. The previews and the wait are the same.
+
+`--through <sha>` is the same activation, named for the last of several pending commits. When one approval cannot reach
+that commit, the page links to the last commit that can be approved first and says that yours comes after it. Once those
+are live, the command prints the link for the rest.
+
+`--json` prints one JSON object per line: `{state, …}` for each event, then the result,
+`{ok: true, state: "activated", commit_sha, already_live, ready}` or `{ok: false, code, commit_sha, …}`.
 
 A browser handler (`capabilities: ["browser"]`) activates like any other handler: only through a
 passing preview. Run `/cynap-preview <automation-id> <commit-sha>`; activation needs a pass. A pass
@@ -67,7 +79,7 @@ owner approval page and must be approved there.
 can be valid, but the strictly ordered chain cannot advance behind it until
 preview is available or an authorized chain remedy is applied. Stop and report
 the commit SHA; do not repeatedly activate it. A frozen chain
-(`workspace_writes_frozen`) needs a platform admin today; the operator has no
+(`workspace_writes_frozen`) needs a platform admin; the operator has no
 unfreeze command.
 
 A refused activation leaves that commit at the head of the pending chain, and every commit pushed
@@ -86,26 +98,6 @@ A commit that changes `communication/webchat/<bot-slug>.json` also installs the 
 (see the `install-website-chat` skill). `webchat_provisioning_failed` means the files are live but the install
 did not finish: re-run the same activation to resume. A commit may change only one channel binding file,
 `communication/webchat/*.json` or `communication/email/*.json` (`binding_change_not_single`).
-
-## `--through <sha>`: one approval for several pending commits
-
-For a prefix without Request-bound Changes, when `next_action` offers `/cynap-activate --through <tip>`, run that instead of activating each
-commit separately. The Owner sees the grantable prefix of the pending chain up to `<tip>` on one page,
-each commit with its own review, and approves them once; they then go live in order, oldest first.
-The server can end that prefix before `<tip>` at a commit it cannot grant yet. The page names the
-stop, and the commits from it onward are not part of this approval: they stay pending. Compare the
-result's `members` with the range you asked for, then activate the rest after the stop is resolved.
-
-```sh
-node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" --through <commit-sha> [--json]
-```
-
-- Handler commits in the range are previewed first, in chain order; the first non-pass stops the
-  command before any approval page opens.
-- After approval it prints one line per commit as it activates, and exits when the grant is
-  `completed`, `stopped` or `expired`. `stopped` and `expired` exit non-zero and name where it
-  stopped and which commits are still pending.
-- `--json` prints `{state, through, members:[{sha, position, outcome}], stopped?:{at_position, reason, remaining:[sha]}}`.
 
 ## `baseline_required`
 

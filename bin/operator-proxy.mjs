@@ -313,9 +313,6 @@ export const HEALTH_PATH = '/health';
  * only intended caller. */
 export const CONTEXT_PATH = '/context';
 
-/** nonce-gated local route used by /cynap-activate. POST opens an Operator-Owner
- * activation request and opens its Changes link in the browser; GET `/<request_id>` reads it. */
-export const OWNER_ACTIVATION_PATH = '/owner-activation';
 /** Nonce-gated route for `/cynap-activate --auto` on a grant Org (the test Org only). */
 export const ACTIVATE_GRANT_PATH = '/activate-grant';
 /** Nonce-gated local control route used by /cynap-propose. The proof credential stays inside the proxy. */
@@ -446,6 +443,8 @@ export async function forwardPreviewRequest({ method, input, previewId, orgSlug,
       ? { lease_expires_at: answer.lease_expires_at } : {}),
     ...(Number.isSafeInteger(answer.remaining_lease_ms) && answer.remaining_lease_ms >= 0
       ? { remaining_lease_ms: answer.remaining_lease_ms } : {}),
+    ...(PREVIEW_TIMESTAMP.test(answer.resets_at ?? '') && Number.isFinite(Date.parse(answer.resets_at))
+      ? { resets_at: answer.resets_at } : {}),
     ...(PREVIEW_TIMESTAMP.test(answer.expiresAt ?? '') && Number.isFinite(Date.parse(answer.expiresAt))
       ? { expiresAt: answer.expiresAt } : {}),
     ...(Array.isArray(answer.effectKinds) ? { effectKinds: answer.effectKinds.filter((item) =>
@@ -1689,14 +1688,12 @@ export function deleteMarker(slug, sessionId, baseDir) {
 // ---------------------------------------------------------------------------
 
 /** How long a browser consent waits for the owner before giving up and saying so.
- * The one consent deadline: pkceLoopbackLogin's default and the consent gate derive from it, and an
- * activation run ends `consent_expired` with it. Only this pre-approval wait is
+ * The one consent deadline: pkceLoopbackLogin's default and the consent gate derive from it. Only this pre-approval wait is
  * 15 minutes: the portal mints the PKCE code at approval with its own 5-minute TTL, and the purpose
  * credential keeps its 5 minutes. The loopback listener stays bound for the whole wait. */
 export const AUTO_CONSENT_TIMEOUT_MS = 15 * 60 * 1000;
 
-// Every hop after consent has an explicit bound. The CLI never holds a request open across the
-// consent: POST /activate answers 202 with a run id at once and the CLI polls the run.
+// Every hop after consent has an explicit bound.
 /** The code-for-credential exchange and the portal notice and grant requests. */
 export const TOKEN_EXCHANGE_TIMEOUT_MS = 30_000;
 /** One activation-chain MCP call. API Gateway answers within 29 s; this is the client-side
@@ -2471,7 +2468,7 @@ function startLoopbackListener(expectedState) {
       } else if (err === 'access_denied') {
         rejectCode(consentError('consent_denied', `authorization denied: ${err}`));
       } else if (err) {
-        // A typed refusal (e.g. surface_approval_required) keeps its code and the portal's
+        // A typed refusal keeps its code and the portal's
         // error_description, so the CLI names the cause and the next step instead of a generic failure.
         const description = (url.searchParams.get('error_description') ?? '')
           .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 300);
@@ -2601,77 +2598,6 @@ export async function requestAutomaticGrant({ mintHost, throughSha, getAuthHeade
       ...stagingProtectionBypassHeaders(),
     }),
     body: JSON.stringify({ through_sha: throughSha, acceptance_request_id: acceptanceRequestId }),
-    signal: AbortSignal.timeout(TOKEN_EXCHANGE_TIMEOUT_MS),
-  });
-  const body = await res.json().catch(() => null);
-  return { status: res.status, body: body ?? { error: `http_${res.status}` } };
-}
-
-const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The operator credential's headers, or an `ActivationError('not_connected')`. */
-function operatorAuthHeaders(getAuthHeaders) {
-  const authHeaders = getAuthHeaders();
-  if (!authHeaders || Object.keys(authHeaders).length === 0) {
-    throw new ActivationError('not_connected', 'No operator credential available — run /cynap-connect first.');
-  }
-  return authHeaders;
-}
-
-/**
- * ask the portal for an operator activation request through `throughSha`.
- * The portal refuses unless the credential's user is an Owner of its Org; on success it answers
- * `{request_id, url, expires_at}` and this proxy opens `url` in the Owner's browser. The Owner
- * approves on the ordinary Changes card with a fresh authenticator code. Returns the portal's
- * status and JSON body unchanged.
- */
-export async function requestOwnerActivation({ mintHost, throughSha, getAuthHeaders, pluginVersion,
-  fetchImpl = fetch, open = openBrowser }) {
-  if (!/^[a-f0-9]{64}$/.test(throughSha ?? '')) {
-    throw new ActivationError('invalid_commit_sha', 'activation requires a 64-character commit sha');
-  }
-  const res = await fetchImpl(`${mintHost}/api/auth/operator-cli/owner-activation`, {
-    method: 'POST',
-    headers: upstreamHeaders(pluginVersion, {
-      'Content-Type': 'application/json',
-      ...operatorAuthHeaders(getAuthHeaders),
-      ...stagingProtectionBypassHeaders(),
-    }),
-    body: JSON.stringify({ through_sha: throughSha }),
-    signal: AbortSignal.timeout(TOKEN_EXCHANGE_TIMEOUT_MS),
-  });
-  const raw = await res.json().catch(() => null);
-  // The portal answers site-relative links; the CLI prints them, so make them absolute here.
-  const absolute = (key) => (typeof raw?.[key] === 'string' ? { [key]: new URL(raw[key], mintHost).toString() } : {});
-  const body = raw ? { ...raw, ...absolute('url'), ...absolute('changes_url') } : { error: `http_${res.status}` };
-  if (res.ok && typeof body.url === 'string') open(body.url);
-  return { status: res.status, body };
-}
-
-/** The `through_sha` of a POST /owner-activation body. A body that is not JSON is the caller's
- * error, so it is an `ActivationError('invalid_request')` (400), never an upstream failure (502). */
-export function parseOwnerActivationBody(raw) {
-  let payload;
-  try {
-    payload = JSON.parse(Buffer.from(raw ?? '').toString('utf8'));
-  } catch {
-    throw new ActivationError('invalid_request', 'owner activation body must be JSON');
-  }
-  return payload?.through_sha;
-}
-
-/** read one operator activation request's status from the portal. */
-export async function readOwnerActivation({ mintHost, requestId, getAuthHeaders, pluginVersion,
-  fetchImpl = fetch }) {
-  if (!REQUEST_ID.test(requestId ?? '')) {
-    throw new ActivationError('invalid_request', 'request id must be a UUID');
-  }
-  const res = await fetchImpl(`${mintHost}/api/auth/operator-cli/owner-activation/${requestId}`, {
-    method: 'GET',
-    headers: upstreamHeaders(pluginVersion, {
-      ...operatorAuthHeaders(getAuthHeaders),
-      ...stagingProtectionBypassHeaders(),
-    }),
     signal: AbortSignal.timeout(TOKEN_EXCHANGE_TIMEOUT_MS),
   });
   const body = await res.json().catch(() => null);
@@ -3356,10 +3282,6 @@ export function createProxyServer({
   // that doesn't care) gets a lazily-filled one built below, which behaves
   // exactly like the old live-fetch path on the first /context call.
   briefCache = null,
-  // the Owner's own activation request (open) and its status (read). main() wires both;
-  // a standalone run answers 503 activation_unavailable.
-  requestOwnerActivation,
-  readOwnerActivation,
   requestGrant,
   // Called with `{ minimum }` after a forwarded response
   // carrying a `plugin_outdated` answer has been fully delivered. Optional — a
@@ -3554,38 +3476,7 @@ export function createProxyServer({
       return;
     }
 
-    // POST /owner-activation {through_sha} opens the Owner's activation request (and its
-    // page in the browser); GET /owner-activation/<request_id> reads its status. Both need the nonce.
-    if ((req.method === 'POST' && req.url === OWNER_ACTIVATION_PATH) ||
-        (req.method === 'GET' && req.url?.startsWith(`${OWNER_ACTIVATION_PATH}/`))) {
-      const reply = (status, payload) => {
-        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify(payload));
-      };
-      if (!controlNonce || req.headers[CONTROL_HEADER] !== controlNonce) {
-        reply(403, { error: 'invalid_local_control_nonce' });
-        return;
-      }
-      const call = req.method === 'GET' ? readOwnerActivation : requestOwnerActivation;
-      if (typeof call !== 'function') {
-        reply(503, { error: 'activation_unavailable' });
-        return;
-      }
-      try {
-        const { status, body } = req.method === 'GET'
-          ? await call(req.url.slice(OWNER_ACTIVATION_PATH.length + 1))
-          : await call(parseOwnerActivationBody(await readBody(req)));
-        reply(status, body);
-      } catch (error) {
-        const code = error instanceof ActivationError ? error.code : 'activation_failed';
-        process.stderr.write(`[operator-proxy] owner activation refused: ${code}\n`);
-        // A bad request is 400; a transport or upstream failure is 502, so the CLI keeps polling.
-        reply(error instanceof ActivationError ? 400 : 502, { error: code });
-      }
-      return;
-    }
-
-    // /cynap-propose's proof source. Nonce-gated like /activate. The reply carries the receipt or
+    // /cynap-propose's proof source. Nonce-gated like /activate-grant. The reply carries the receipt or
     // the server's refusal — never the proof-capable token, which no MCP caller can reach.
     if (req.method === 'POST' && req.url === PREPARE_PROOF_PATH) {
       const reply = (status, payload) => {
@@ -3645,7 +3536,7 @@ export function createProxyServer({
       return;
     }
 
-    // /cynap-run-script's token source. Nonce-gated like /activate. The reply carries the
+    // /cynap-run-script's token source. Nonce-gated like /activate-grant. The reply carries the
     // minted READ-ONLY token plus the org identity the runner must match against its working
     // directory — never this proxy's own (commit-capable) token.
     if (req.method === 'POST' && req.url === SCRIPT_TOKEN_PATH) {
@@ -4879,16 +4770,6 @@ export async function main(argv = process.argv.slice(2)) {
     controlNonce,
     consentGate,
     briefCache,
-    requestOwnerActivation: (throughSha) => requestOwnerActivation({ mintHost, throughSha, getAuthHeaders,
-      pluginVersion: opts.pluginVersion }),
-    readOwnerActivation: async (requestId) => {
-      const answer = await readOwnerActivation({ mintHost, requestId, getAuthHeaders,
-        pluginVersion: opts.pluginVersion });
-      // A consumed request means a grant was accepted: the one local event that changes what the
-      // brief says about this org. refresh() never throws, and the answer never waits on it.
-      if (answer.body?.status === 'consumed') void briefCache?.refresh('activation');
-      return answer;
-    },
     requestGrant: (throughSha) => requestAutomaticGrant({ mintHost, throughSha, getAuthHeaders,
       pluginVersion: opts.pluginVersion }),
     onPluginOutdated,

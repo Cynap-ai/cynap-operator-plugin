@@ -57,36 +57,20 @@ test('formatRefusal tolerates non-array paths/forbidden/refusals and prints unco
 
 // An activation refusal names its code and upstream cause, and never prints prose.
 test('cynap-activate refusal names the code and failureCode instead of request_refused', () => {
-  const text = formatRefusal({ ok: false, code: 'automatic_step_up_failed', failureCode: 'schema_plan_unavailable',
+  const text = formatRefusal({ ok: false, code: 'automatic_grant_refused', failureCode: 'schema_plan_unavailable',
     message: 'private upstream body' }, { command: 'cynap-activate' });
-  assert.match(text, /^cynap-activate: automatic_step_up_failed \(schema_plan_unavailable\): the automatic test-org step-up failed, nothing was activated\./);
+  assert.match(text, /^cynap-activate: automatic_grant_refused \(schema_plan_unavailable\): request refused/);
   assert.doesNotMatch(text, /request_refused|private upstream body/);
   assert.match(formatRefusal({ ok: false, code: 'http_400' }, { command: 'cynap-activate' }), /^cynap-activate: http_400: request refused/);
 });
 
-test('cynap-activate names the preview as the next step when the step-up reports handler_preview_required', () => {
+test('cynap-activate names the preview as the next step when the refusal reports handler_preview_required', () => {
   const sha = 'a'.repeat(64);
-  const text = formatRefusal({ ok: false, code: 'automatic_step_up_failed', failureCode: 'handler_preview_required',
+  const text = formatRefusal({ ok: false, code: 'automatic_grant_refused', failureCode: 'handler_preview_required',
     next_action: { owner: 'operator', retryable: false, reason: 'Run /cynap-preview for the automation at this commit.', command: `/cynap-preview a1 ${sha}` } },
   { command: 'cynap-activate' });
-  assert.match(text, /^cynap-activate: automatic_step_up_failed \(handler_preview_required\): no passing preview/);
-  assert.doesNotMatch(text, /Re-run \/cynap-activate once/);
+  assert.match(text, /^cynap-activate: automatic_grant_refused \(handler_preview_required\): no passing preview/);
   assert.match(text, new RegExp(`next: /cynap-preview a1 ${sha}`));
-});
-
-// an outcome the CLI could not learn is said to be unknown, never given a guessed cause.
-test('an unknown activation outcome says so and points at /cynap-status', () => {
-  const text = formatRefusal({ ok: false, code: 'activation_outcome_unknown', commit_sha: 'a'.repeat(64) }, { command: 'cynap-activate' });
-  assert.match(text, /^cynap-activate: activation_outcome_unknown: outcome unknown — run \/cynap-status/);
-  assert.doesNotMatch(text, /request refused|timed out|refused/);
-});
-
-test('consent expiry and consent denial are distinct answers', () => {
-  const expired = formatRefusal({ ok: false, code: 'consent_expired', commit_sha: 'a'.repeat(64) }, { command: 'cynap-activate' });
-  const denied = formatRefusal({ ok: false, code: 'consent_denied' }, { command: 'cynap-activate' });
-  assert.match(expired, /^cynap-activate: consent_expired: the temporary browser consent closed/);
-  assert.match(expired, /\/cynap-status --commit a{64}/);
-  assert.match(denied, /^cynap-activate: consent_denied: the activation was declined/);
 });
 
 test('a recorded activation failure names the code and reason', () => {
@@ -108,20 +92,6 @@ test('a long activation refusal keeps its remedy past 200 characters', () => {
   assert.ok(text.includes(remedy));
   const capped = operatorEffectOutput({ ok: false, code: 'activation_failed', failure_code: 'x', failure_message: 'y'.repeat(2500) });
   assert.equal(capped.failure_message.length, 2000);
-});
-
-test('activation_pending reads as accepted, never as refused', () => {
-  const text = formatRefusal({ ok: false, code: 'activation_pending', commit_sha: 'a'.repeat(64) }, { command: 'cynap-activate' });
-  assert.match(text, /^cynap-activate: activation_pending: activation accepted; post-deploy is still awaiting/);
-  assert.doesNotMatch(text, /refused/);
-});
-
-test('surface_approval_required names the portal approve path, not a generic failure', () => {
-  const text = formatRefusal({ ok: false, code: 'surface_approval_required', failureCode: 'surface_approval_required' },
-    { command: 'cynap-activate', commitSha: 'a'.repeat(64) });
-  assert.match(text, /^cynap-activate: surface_approval_required: /);
-  assert.match(text, /from the portal: Changes/);
-  assert.doesNotMatch(text, /the activation request failed/);
 });
 
 // A preview failure prints the closed facts of the status read, never "withheld" and never error text.
@@ -219,8 +189,8 @@ test('a hostile failure location or baseline value never reaches the printed fac
 });
 
 test('an activation result with a fail status is not formatted as a preview failure', () => {
-  const text = formatRefusal({ ok: false, status: 'fail', code: 'consent_denied' }, { command: 'cynap-activate' });
-  assert.match(text, /^cynap-activate: consent_denied: the activation was declined/);
+  const text = formatRefusal({ ok: false, status: 'fail', code: 'not_connected' }, { command: 'cynap-activate' });
+  assert.match(text, /^cynap-activate: not_connected: no operator credential/);
 });
 
 test('preview_running without the running attempt\'s details still states the rule', () => {
@@ -253,19 +223,14 @@ test('host refusal carries the known field/index without exposing rejected decla
   }
 });
 
-test('every Owner-activation refusal has its own sentence and the next line the spec names', () => {
+test('a refusal an Owner resolves names the Owner and the exact Changes link', () => {
   const sha = 'a'.repeat(64);
-  const changes = `https://cynap.ai/cynap-e2e/changes?through=${sha}`;
-  const out = (code) => formatRefusal({ ok: false, code, commit_sha: sha, changes_url: changes }, { command: 'cynap-activate' });
-  assert.match(out('owner_seat_required'), /only an Owner of this Org can approve[\s\S]*next: ask an Owner to approve at https:\/\/cynap\.ai\/cynap-e2e\/changes\?through=a{64}/);
-  assert.match(out('operator_request_expired'), new RegExp(`next: /cynap-activate ${sha}`));
-  assert.match(out('operator_request_revoked'), new RegExp(`next: /cynap-connect, then /cynap-activate ${sha}`));
-  assert.match(out('operator_request_target_changed'), /next: \/cynap-status/);
-  assert.match(out('operator_request_consumed'), /next: \/cynap-status/);
-  assert.match(out('step_up_factor_required'), /next: enrol TOTP at https:\/\/cynap\.ai\/cynap-e2e\/settings\/security, then approve at https:\/\/cynap\.ai\/cynap-e2e\/changes/);
-  const stepUp = out('operator_step_up_required');
-  assert.match(stepUp, /authenticator code was not accepted/);
-  assert.doesNotMatch(stepUp, /next:/);
+  const link = `https://cynap.ai/cynap-e2e/changes?through=${sha}`;
+  for (const code of ['owner_seat_required', 'request_owner_consent_required']) {
+    const text = formatRefusal({ ok: false, code, commit_sha: sha, changes_url: link }, { command: 'cynap-activate' });
+    assert.ok(text.startsWith(`cynap-activate: ${code}: `));
+    assert.ok(text.includes(`next: ask an Owner to approve at ${link}, then run /cynap-activate again to follow it`));
+  }
 });
 
 test('a Changes link outside cynap.ai or with extra parameters never reaches the output', () => {

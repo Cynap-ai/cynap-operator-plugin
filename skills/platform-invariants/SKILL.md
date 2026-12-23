@@ -30,7 +30,7 @@ plugin update and reload (installed automatically at session start; never ask th
 yourself using the printed `next:` line.
 
 Production is `/cynap-activate`. Run it when the work is ready; the Owner's approval on the Changes page
-(with an authenticator code) is the approval, so do not ask in chat before running it. Run it, then tell
+(one click) is the approval, so do not ask in chat before running it. Run it in the background, then tell
 the human the approval is waiting for them, and in the same message report what will go live (commit, files, irreversible effects).
 
 A handler that logs into a vendor site the platform has no built-in provider for declares

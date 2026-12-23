@@ -10,7 +10,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-push.mjs" $ARGUMENTS
 ```
 
 A push is a draft: it commits to the org's accepted chain and deploys nothing. Run it without asking
-in chat; the owner approves at `/cynap-activate`. See the lifecycle rule in `platform-invariants`.
+in chat; `/cynap-activate` opens the Changes page, where the Owner approves with one click. See the lifecycle rule in `platform-invariants`.
 
 Plans creates/updates/deletes against `.cynap/state.json`, then:
 

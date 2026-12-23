@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   failureCode, failureReason, MAX_TRANSIENT_STATUS_READS, parsePreviewArgs, previewSummary, readPreviewStatus, runPreview, stillRunningHint,
   SUPERSEDED_HINTS,
 } from '../bin/cynap-preview.mjs';
-import { forwardPreviewRequest } from '../bin/operator-proxy.mjs';
+import { CONTROL_FILE, CONTROL_HEADER, forwardPreviewRequest } from '../bin/operator-proxy.mjs';
+import { resolveWorkingDir } from '../lib/connect.mjs';
 
 const SHA = 'a'.repeat(64);
 
@@ -375,6 +379,32 @@ test('a streak of transient reads still ends the poll, and a 403 ends it at once
   assert.equal(reads, 1);
 });
 
+test('a proxy that restarts between two reads is waited out with its new nonce', async (t) => {
+  const [home, before] = [mkdtempSync(join(tmpdir(), 'cynap-preview-')), process.env.HOME];
+  process.env.HOME = home;
+  t.after(() => { process.env.HOME = before; rmSync(home, { recursive: true, force: true }); });
+  const file = join(resolveWorkingDir('acme'), CONTROL_FILE);
+  mkdirSync(resolveWorkingDir('acme'), { recursive: true });
+  writeFileSync(file, 'old\n');
+  const sent = [];
+  const fetchImpl = async (url, { headers }) => {
+    if (!String(url).includes('/status/')) return { ok: true, status: 202, json: async () => ({ previewId: ATTEMPT, status: 'pending' }) };
+    sent.push(headers[CONTROL_HEADER]);
+    if (sent.length === 1) {
+      rmSync(file);
+      return { ok: true, status: 200, json: async () => ({ previewId: ATTEMPT, status: 'pending' }) };
+    }
+    if (sent.length === 2) {
+      writeFileSync(file, 'new\n');
+      return { ok: false, status: 403, json: async () => ({ error: 'invalid_local_control_nonce' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ previewId: ATTEMPT, status: 'pass', effectKinds: [] }) };
+  };
+  const result = await runPreview({ slug: 'acme', automationId: 'a', commitSha: SHA, fetchImpl, wait: async () => {} });
+  assert.equal(result.status, 'pass');
+  assert.deepEqual(sent, ['old', 'old', 'new']);
+});
+
 test('a superseded attempt carries its closed reason through the proxy and the summary, and each reason has a next step', async () => {
   const forward = (answer) => forwardPreviewRequest({
     method: 'GET', previewId: ATTEMPT, orgSlug: 'cynap-e2e', mcpHost: 'https://staging.mcp.cynap.ai',
@@ -385,5 +415,5 @@ test('a superseded attempt carries its closed reason through the proxy and the s
   assert.ok(!('supersedeReason' in (await forward({ previewId: ATTEMPT, status: 'superseded', supersedeReason: 'private text' })).body));
   assert.deepEqual(previewSummary(ok.body), { status: 'superseded', attemptId: ATTEMPT, supersedeReason: 'key_changed', effectKinds: [] });
   assert.deepEqual(Object.keys(SUPERSEDED_HINTS).sort(), ['commit_discarded', 'key_changed', 'queue_expired', 'replaced_by_newer']);
-  assert.match(SUPERSEDED_HINTS.key_changed, /accepted tip/);
+  assert.match(SUPERSEDED_HINTS.key_changed, /accepted chain/);
 });

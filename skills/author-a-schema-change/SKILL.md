@@ -27,10 +27,10 @@ context/schema.json
 refused. Do not proceed on `schema_change_not_admitted`.
 
 Author only admitted additive changes through the operator workspace. The dry
-run reports admission only; the proposed DDL appears on the activation consent
+run reports admission only; the proposed DDL appears on the Changes
 page. A schema change is approved by the org owner at activation (push and checks run automatically):
 `workspace_commit` records the plan, `/cynap-checks <commit-sha>` verifies the
-pending bytes, and `/cynap-activate <commit-sha>` opens the consent page with
+pending bytes, and `/cynap-activate <commit-sha>` opens the Changes page with
 the exact delta and DDL before applying it. Wait for the activation's terminal
 status; a submitted command alone does not prove the DB effect or live publish.
 
@@ -109,7 +109,7 @@ export interface EntitySchemaField {
    columns. A failed or pending activation is not a successful deploy.
 
 4. **Adding a field to a dedicated table is conditional.** Only the admitted
-   additive set can add a physical column. Inspect the plan and consent page;
+   additive set can add a physical column. Inspect the plan and the Changes page;
    a column or registry mismatch refuses with `schema_state_diverged`.
 
 5. **Use `getSchemaRegistry()` / `resolveTableForType()` — never hardcode
@@ -200,7 +200,7 @@ stored.
    change an existing entity's pipeline through the operator route, except to
    add a missing `pipeline.dropout_stages` (values ⊆ `pipeline.stages`).
 8. After a passing dry run, commit, run `/cynap-checks <commit-sha>`, then have the owner
-   review the consent page through `/cynap-activate <commit-sha>`. Confirm the
+   review the Changes page through `/cynap-activate <commit-sha>`. Confirm the
    terminal activation and registry state.
 9. In any other authoring skill that reads/writes this entity type, use
    `getSchemaRegistry()`/`resolveTableForType()`, never a hardcoded table

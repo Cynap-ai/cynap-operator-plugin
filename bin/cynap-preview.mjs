@@ -16,9 +16,12 @@ const AUTOMATION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const ATTEMPT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeDuration = (value) => Number.isSafeInteger(value) && value >= 0;
 export const MAX_STATUS_POLLS = 36;
-/** Consecutive gateway/outage reads (502/503/504) a running poll rides out before it gives up. */
+/** Consecutive rate-limit, gateway or outage reads (429/502/503/504) a running poll rides out before it gives up. */
 export const MAX_TRANSIENT_STATUS_READS = 5;
-const TRANSIENT_STATUS_HTTP = new Set([502, 503, 504]);
+const TRANSIENT_STATUS_HTTP = new Set([429, 502, 503, 504]);
+/** The named answers that are an outage of the sign-in or the authorization store, not a refusal of this preview. */
+const TRANSIENT_NAMES = new Set(['auth_dependency_unavailable', 'operator_authorization_pending', 'operator_login_timed_out']);
+const NAMED_REFUSAL = /^[a-z][a-z0-9_]{0,63}$/;
 const USAGE = 'Usage: cynap-preview.mjs <automation-id> <commit-sha> | cynap-preview.mjs status <attempt-id>';
 
 /**
@@ -67,14 +70,16 @@ async function readStatus({ base, nonce, previewId, fetchImpl }) {
   const response = await fetchImpl(`${base}/status/${previewId}`, { headers: { [CONTROL_HEADER]: nonce } });
   // A gateway timeout can carry a non-JSON body; its status code is the signal.
   const body = await response.json().catch(() => ({}));
-  if (TRANSIENT_STATUS_HTTP.has(response.status)) {
+  // The proxy restarted between two reads and has a new nonce; the attempt runs on.
+  const restarted = response.status === 403 && body?.error === 'invalid_local_control_nonce';
+  if (restarted || TRANSIENT_STATUS_HTTP.has(response.status)) {
     throw Object.assign(new Error(`operator preview status failed: HTTP ${response.status}`), { code: `status_http_${response.status}`, transient: true });
   }
   if (response.status === 404) {
     throw Object.assign(new Error('operator preview status: no such attempt in this org, or its verdict has expired'), { code: 'preview_not_found' });
   }
   if (!response.ok) {
-    throw Object.assign(new Error(`operator preview status failed: HTTP ${response.status}`), { code: `status_http_${response.status}` });
+    throw Object.assign(new Error(`operator preview status failed: HTTP ${response.status}`), { code: `status_http_${response.status}`, status: response.status });
   }
   if (body.status === 'waiting' && !safeDuration(body.remaining_queue_ms)) {
     throw Object.assign(new Error('operator preview status omitted a valid queue duration'), { code: 'preview_status_invalid' });
@@ -106,11 +111,10 @@ export async function readPreviewStatus({ slug, attemptId, fetchImpl = fetch, no
   return previewSummary(await readStatus({ base, nonce, previewId: attemptId, fetchImpl }));
 }
 
-/** What to do after a superseded attempt, per closed reason. Previews run only at the accepted tip. */
+/** What to do after a superseded attempt, per closed reason. */
 export const SUPERSEDED_HINTS = Object.freeze({
-  key_changed: 'cynap-preview: superseded (key_changed) — this commit is no longer the accepted tip, or the handler inputs changed before the run started. '
-    + 'Previews run only at the accepted tip. Run /cynap-status and preview this automation at the tip. A pass there also proves an earlier pending commit '
-    + 'whose handler and context are unchanged. If a later commit changed this handler, /cynap-discard the commit after the one you need, preview and activate that one, then push the rest again.',
+  key_changed: 'cynap-preview: superseded (key_changed) — this commit is no longer on the accepted chain, or the handler inputs changed before the run started. '
+    + 'Run /cynap-status, then preview this automation at the pending commit that carries it.',
   replaced_by_newer: 'cynap-preview: superseded (replaced_by_newer) — a preview of this automation at a newer commit replaced it in the queue. Read that attempt instead.',
   commit_discarded: 'cynap-preview: superseded (commit_discarded) — its commit was discarded from the chain. Preview the commit that replaced it.',
   queue_expired: 'cynap-preview: superseded (queue_expired) — it waited past the queue deadline without starting. Start it again.',
@@ -127,15 +131,22 @@ export const WROTE_NOTHING_NOTE = 'cynap-preview: warning preview_wrote_nothing 
  * handler proof is checked, which printed `pass` for attempts still pending, one of which failed.
  */
 export async function runPreview({ slug, automationId, commitSha, fetchImpl = fetch, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), maxPolls = MAX_STATUS_POLLS, onStart = () => {}, onPosition = () => {}, nonceOverride = null }) {
-  const { nonce, base } = previewRoute(slug, nonceOverride);
+  let route = previewRoute(slug, nonceOverride);
+  const { nonce, base } = route;
   const headers = { 'Content-Type': 'application/json', [CONTROL_HEADER]: nonce };
   const start = await fetchImpl(base, {
     method: 'POST', headers, body: JSON.stringify({ automationId, commitSha }),
   });
-  const started = await start.json();
+  // A gateway's 5xx can carry a non-JSON body; its status code is the signal.
+  const started = await start.json().catch(() => ({}));
   if (!start.ok) {
     const refusal = { ...started, code: started?.code ?? started?.error ?? `HTTP ${start.status}` };
-    throw Object.assign(new Error(formatRefusal(refusal, { command: 'cynap-preview' }).trim()), { code: refusal.code });
+    // A named code is the platform's answer (`refusal`). A 429, 502, 503 or 504 with no name says nothing about
+    // the preview: nothing started, and the same start can work later (`transient`).
+    const named = NAMED_REFUSAL.test(refusal.code) && !TRANSIENT_NAMES.has(refusal.code);
+    throw Object.assign(new Error(formatRefusal(refusal, { command: 'cynap-preview' }).trim()), { code: refusal.code,
+      ...(start.status === 401 ? { status: 401 } : {}),
+      ...(named ? { refusal } : TRANSIENT_STATUS_HTTP.has(start.status) ? { transient: true } : {}) });
   }
   const previewId = started?.previewId;
   if (typeof previewId !== 'string') {
@@ -148,7 +159,14 @@ export async function runPreview({ slug, automationId, commitSha, fetchImpl = fe
   let leaseBudgetMs = null;
   let leaseZeroSeen = false;
   const streak = { count: 0 };
-  const read = () => readStatus({ base, nonce, previewId, fetchImpl });
+  const read = () => {
+    try {
+      route = previewRoute(slug, nonceOverride);
+    } catch {
+      // No nonce on disk while the proxy restarts: the last one is sent, and the refusal is waited out.
+    }
+    return readStatus({ ...route, previewId, fetchImpl });
+  };
   for (let poll = 0; ; poll += 1) {
     const delay = Math.min(2000 * (poll + 1), 10_000);
     await wait(delay);

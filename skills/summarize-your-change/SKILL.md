@@ -201,7 +201,7 @@ Prepare the Request proposal with `/cynap-propose <tip-sha> --request <number>` 
 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator
-can author Owner-class paths and request exact-commit activation step-up. A non-owner
+can author Owner-class paths and approve their own exact commits on the Changes page. A non-owner
 internal Operator has only Operator/shared authoring classes and needs the authorized
 Owner for commitment and runtime-effect activation. An external Operator remains bounded
 by its live grant, separate commit permission and external data/PHI fences; it cannot

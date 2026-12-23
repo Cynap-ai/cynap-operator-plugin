@@ -86,8 +86,8 @@ unknown key is refused when you push, with the token named.
 
 ## 3. Push and activate
 
-Push the three files in one commit, then run `/cynap-activate <sha>`. The Owner's step-up approval for that
-commit is the only consent needed. A commit may change one `communication/webchat/*.json` file at a time.
+Push the three files in one commit, then run `/cynap-activate <sha>`. The Owner's approval of that
+commit on the Changes page is the only consent needed. A commit may change one `communication/webchat/*.json` file at a time.
 
 The activation result lists `webchat_installations`. When `route_state` is `active` it carries the `snippet`.
 When it is `pending`, `receipt_reason` names what is missing (for example `solution_not_wired`); fix that in a new
