@@ -477,6 +477,15 @@ declares `effect: { automation, key }`: the child automation whose green run pro
   (`knowledge.store` is a write, `channel.send` is irreversible, `automation.trigger` is `money`). Declare a lower
   class and the commit is refused naming the field. A `read` action needs every `allowed_tools` entry to read. An
   automation with `session_providers`, or `http.*` with a non-GET method, floors at `money`.
+- **On an installed App, a riskier or wider action needs a new `id`.** An App is a Solution that carries an `app_id`.
+  When a change gives an action a higher `risk`, or adds a tool to its `reaches`, give it a new `id`, keep the
+  `tool_name` if you want, drop the old `id` from the config, and update `role_templates[]`. Nobody holds the new
+  action until the Owner assigns the template again. Under the old `id` the publication is refused
+  `APP_ACTION_SCOPE_RAISED` after activation, and every App action in the Org stops until a corrected commit
+  publishes. Dropping an `id` and adding it back later is the same action. To bring back a dropped tool or a higher
+  `risk`, give the action a new `id`; never re-commit the old files under the same `id`. A lower `risk`, fewer tools, new wording,
+  a new schema or a new handler keep the `id`. The check reads the declared `risk` and `reaches` only, so when a
+  handler reads more through the same tools, say so in the change overview.
 - **Schemas are bounded.** `input_schema` and `pinned_schema` are `type: object` with `additionalProperties: false`
   at every object, depth at most 6, every string `maxLength` (at most 4096), every array `maxItems` (at most 200), at
   most 16 KB, and no `$ref`, `$defs`, `patternProperties`, `pattern` or `if/then/else`.

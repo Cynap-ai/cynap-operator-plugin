@@ -289,5 +289,14 @@ ordinary operator change under a new Request, with a fresh Preview and the Owner
 may read the newer template as a reference. The install receipt records the template id, plugin
 version and digest.
 
+**A riskier or wider action needs a new id.** Before you commit a fix, compare each action's `risk`
+and `reaches` with the installed config. If `risk` goes up or `reaches` gains a tool, give the action
+a new `id` and drop the old one. Under the old `id` the publication is refused
+`APP_ACTION_SCOPE_RAISED` after activation, and every App action in the Org stops until a corrected
+commit publishes. To bring back a dropped tool or a higher `risk`, give the action a new `id`; never
+re-commit the old files under the same `id`. Members do not keep a raised action: tell the Owner on the Request to assign its
+role template again on the Access page. Any other fix keeps the `id` and its holders. The rule is in
+`author-a-code-execution`, under "Declare Automation Actions".
+
 Uninstalling a template with handlers has no tested procedure yet. Do not install one on a
 customer Org. Bookkeeper's server admission accepts only Orgs whose audience is `test`.
