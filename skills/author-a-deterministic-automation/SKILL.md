@@ -227,6 +227,11 @@ in any org's committed config. For a real **`land`**-step example (note:
 its `execution.steps[0]` is `{ "land": { "source": "superchat.contacts",
 "event_id_path": "_webhook_event_id", "event_type_path": "event" } }`.
 
+## Started by an outside tool
+
+To start this automation from a form tool, a payment provider or the customer's own system, declare a custom webhook
+trigger: see "Custom webhook trigger" in `author-a-code-execution`. Everything the sender sent is under `body`.
+
 ## Authoring checklist
 
 1. Confirm there is no agentic loop (`choose-the-right-mode`). A bounded

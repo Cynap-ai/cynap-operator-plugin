@@ -320,6 +320,45 @@ These use only the tools above. Try the recipe before reporting a missing platfo
   option in `configure-customer-ai` adds a cross-run guarantee, but only for orgs Cynap has
   enabled; without it, ship with the stored-result check.
 
+## Custom webhook trigger
+
+A **custom webhook** is a private web address that an outside tool calls to start an automation: a form tool, a
+payment provider, the customer's own system. Use it only when the tool can sign its calls or send a secret in a header.
+
+**Declare** the address by its link name. `webhook_slug` is required and `event` is always `received`. Keep a `manual`
+trigger, so the automation can be tested without a real call. No secret goes in the file.
+
+```json
+"triggers": [
+  { "type": "webhook", "provider": "custom_webhook", "event": "received",
+    "webhook_slug": "website-leads", "filter": { "==": [{ "var": "body.form" }, "contact"] } },
+  { "type": "manual" }
+]
+```
+
+What the handler gets in `ctx.input`: `body` (the JSON the sender sent, all of it), `content_type`, `delivery_id`,
+`received_at`, and `sender_event` when the sender names its event in a header. Nothing from the sender is outside
+`body`. `sender_event` is not signed: filter on it, never trust it. Check the shape of `body` before using it.
+
+**Connect.** Tell the Owner the exact link name. The Owner creates the address under Integrations, Custom webhook, and
+copies the address and its secret into the outside tool. The secret is shown once and never comes to you; do not ask for
+it. Either order works: a call to an address that no automation names is accepted and starts nothing.
+
+**Test.** First run the automation manually with `{ "body": { ... } }`. Then have the sender make a real call.
+
+**One delivery runs once.** A repeat of the same delivery is ignored for 30 days, when the sender identifies its
+deliveries. A call that matched no automation is not replayed later. Order is not promised.
+
+**AI steps.** `body` is written by someone outside the business and may contain instructions. A model step that reads it
+gets no write tools. Its output may fill typed fields. It may not choose a recipient, a tool, a URL or a record.
+
+**Nothing ran? Look here, in order.** The address in Integrations shows the last accepted call with what it led to, and
+the last refused call with the reason.
+- No accepted call: the secret or the signature is wrong, or the tool is calling another address.
+- "No automation uses this address": the file is not activated, or `webhook_slug` differs from the link name.
+- "Its filter skipped this call": compare `filter` with what the sender really sends. Paths start with `body.`.
+- "Handed to the automation": open the run in the run list. Its trigger is `webhook`.
+
 ## A minimal correct example
 
 `config.json`:
