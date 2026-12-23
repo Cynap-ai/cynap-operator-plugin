@@ -211,9 +211,13 @@ import type { CynapContext } from '@cynap/sdk';
 
 export default async function handler(ctx: CynapContext): Promise<Record<string, unknown>> {
   // ... your logic ...
-  return { ok: true };
+  return { ok: true, summary: 'Drafted 3 follow-ups for quotes quiet over 7 days' };
 }
 ```
+
+Return a string `summary` that says, in one plain sentence, what this run did. It is the line the Owner
+reads for a successful run on the System page and in the Cynap app for ChatGPT or Claude (200 characters
+at most; no credentials or personal data). Without it the Owner reads "Finished. It did not say what it did."
 
 ## Gotchas (all verified against the live platform)
 

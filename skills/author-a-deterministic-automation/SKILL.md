@@ -49,6 +49,7 @@ automations/{automation-id}.json
   "tools": [ { "name": "...", "description": "...", "impl": { "type": "http" | "llm" | "automation", "...": "..." } } ],
   "execution": {
     "mode": "deterministic",
+    "summary": "Synced new contacts from HubSpot", /* optional: the line the Owner reads for a successful run, at most 200 characters */
     "steps": [ /* the closed step vocabulary below */ ]
   },
   "metadata": { "..." }
