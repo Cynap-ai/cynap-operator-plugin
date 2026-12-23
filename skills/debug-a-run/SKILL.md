@@ -164,6 +164,17 @@ Use the reason returned by the platform; table order does not select admission. 
 whose actor is the Owner is an expected state, not a fault: tell the Owner
 exactly what to do and stop.
 
+### A private action that lost a tool
+
+A private action (`execution.result_policy: "private_result"`) may use only a short list of tools. When it lost
+one, `mcp_call_query` shows the call with one of these codes:
+
+| Code | Who acts | What to do next |
+|---|---|---|
+| `private_run_tool_refused` | you | The handler called a tool a private action may not use. Use a listed one: see `author-a-code-execution`, "Private actions". |
+| `private_run_replay_unavailable` | retry | The server could not protect the write's replay record, so the write did not run. Run the action again. |
+| `private_run_guard_missing` | Cynap | The server could not withhold this run's output, so it ran no tool. Report it to Cynap. |
+
 ### Locked egress (`broker.egress_refused`)
 
 A locked Org's run reaches the outside world only through the broker, and only the exact hosts in

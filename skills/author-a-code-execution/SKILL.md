@@ -409,6 +409,22 @@ is inert (skipped, of any version). A `schema_version: 2` document with `enabled
 Org's Outlook (`active_config_invalid`) until activation refuses it, so keep v2 documents
 `enabled: false`. A plan-only automation that never applies effects declares no `freshness`.
 
+## Private actions (`execution.result_policy: "private_result"`)
+
+The answer of a private action goes only to the person who called it, so its server log holds no names, search
+text or error text. It may use only these tools, in any scope mode:
+
+- `knowledge.advancedQuery`, `knowledge.queryData` and `knowledge.batchQuery`. Their inner tools must be listed too:
+  `knowledge_advanced_query` is, `knowledge_aggregate` is not;
+- `knowledge.executeSql`, the only write;
+- `get_context` and `knowledge_entity_schema`.
+
+Any other tool in `execution.allowed_tools`, `http.*` included, refuses the commit and names the tool. A call the
+config did not catch is refused with `private_run_tool_refused`. When a repeated `executeSql` returns a stored refusal,
+it holds the `code` and a fixed sentence, not the first text: branch on `code`.
+
+The Owner never sees the `summary` a private action returns: a finished run shows a generic line instead.
+
 ## Declare Automation Actions (what an Org member may invoke)
 
 A `code_execution` automation becomes a tool a granted member can call by declaring `mcp_exposure.actions[]`
