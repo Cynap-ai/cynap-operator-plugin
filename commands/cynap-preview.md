@@ -39,7 +39,10 @@ too. A GET or HEAD the vendor answers 4xx does not fail the preview when the bas
 same status from the same address: the handler's own handling of it is trusted. The first version
 of an automation has no baseline, so there an expected 404 always fails: activate it first with a
 preview input that avoids the 404. A read answered 429 or 5xx fails `preview_egress_unavailable`:
-preview again. No error text or payload is ever shown. Never print row
+preview again. `dispatch_capacity_busy`, `dispatch_policy_missing` and `copy_create_failed` mean the
+handler never ran, so they say nothing about the commit and an earlier pass stands. `blocked on` names
+the integration whose run slot was taken. Follow the printed step once; do not preview in a loop, because
+each try competes with live runs. No error text or payload is ever shown. Never print row
 data from a preview copy.
 
 Browser handlers (`capabilities: ["browser"]`) preview like any other handler: the vendor session never enters the preview VM, page loads use it server-side, and every write is captured. Activation needs a pass. After a pass, run `/cynap-activate <commit-sha>`; any captured write is listed on the owner approval page.

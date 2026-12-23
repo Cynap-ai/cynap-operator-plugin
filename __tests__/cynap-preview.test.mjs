@@ -10,6 +10,8 @@ import {
 } from '../bin/cynap-preview.mjs';
 import { CONTROL_FILE, CONTROL_HEADER, forwardPreviewRequest } from '../bin/operator-proxy.mjs';
 import { resolveWorkingDir } from '../lib/connect.mjs';
+import { formatPreviewFailure } from '../lib/format-refusal.mjs';
+import { PREVIEW_NEVER_RAN_TEXT } from '../lib/preview-contract.generated.mjs';
 
 const SHA = 'a'.repeat(64);
 
@@ -132,6 +134,23 @@ test('The status summary keeps the closed failure facts and the proxy forwards o
   assert.equal((await forward({ status: 'fail', baselineOutcome: 'diff_unavailable' })).body.baselineOutcome, 'diff_unavailable');
   const hostile = await forward({ status: 'fail', baselineOutcome: 'private', failureLocation: { errorName: 'private text' } });
   assert.ok(!('failureLocation' in hostile.body) && !('baselineOutcome' in hostile.body));
+});
+
+test('a dispatch refusal reaches the terminal with its blocked slot, and without a false baseline line', async () => {
+  const printed = async (answer) => {
+    const { body } = await forwardPreviewRequest({
+      method: 'GET', previewId: '0b0f3a52-5b1c-4f3e-9a55-0d1c2e3f4a5b', orgSlug: 'cynap-e2e', mcpHost: 'https://staging.mcp.cynap.ai',
+      tokenManager: { getToken: async () => 't' }, fetchImpl: async () => ({ status: 200, json: async () => answer }),
+    });
+    return formatPreviewFailure(previewSummary(body));
+  };
+  assert.equal(await printed({ status: 'fail', failureCode: 'dispatch_capacity_busy', baselineOutcome: 'not_dispatched',
+    dispatchBlockedOn: ['writeupp:session', 'self-serve-pool:capacity', 'production:org:o-1:writeupp:session', 7] }),
+  `dispatch_capacity_busy: ${PREVIEW_NEVER_RAN_TEXT.dispatch_capacity_busy}\n  blocked on: writeupp:session`);
+  assert.equal(await printed({ status: 'fail', failureCode: 'dispatch_policy_missing', baselineOutcome: 'failed', dispatchBlockedOn: [] }),
+    `dispatch_policy_missing: ${PREVIEW_NEVER_RAN_TEXT.dispatch_policy_missing}`);
+  assert.equal(await printed({ status: 'fail', failureCode: 'copy_create_failed', baselineOutcome: 'failed' }),
+    `copy_create_failed: ${PREVIEW_NEVER_RAN_TEXT.copy_create_failed}`);
 });
 
 // An attempt that outlives the bounded poll can be read later.

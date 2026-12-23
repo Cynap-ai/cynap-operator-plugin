@@ -342,6 +342,8 @@ export const PREVIEW_CONTRACT = Object.freeze({
   rejectionCodes: ['READ_TOO_LARGE', 'BATCH_TOO_LARGE'],
   factId: /^fact:[a-z0-9]+(?:-[a-z0-9]+)*$/u,
   baselineOutcomes: ['failed', 'succeeded', 'diff_unavailable', 'not_dispatched'],
+  blockedSlot: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}:(?:session|api)$/,
+  maxBlockedSlots: 8,
   faultCode: /^[a-z0-9][a-z0-9_.:-]{0,63}$/,
   maxToolFaults: 2,
 });
@@ -372,6 +374,11 @@ export function previewFailureLocation(value) {
 }
 
 /** Why a preview's deciding tool call failed: HandlerFault codes only, bounded. */
+export function previewBlockedSlots(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((slot) => typeof slot === 'string' && PREVIEW_CONTRACT.blockedSlot.test(slot)).slice(0, PREVIEW_CONTRACT.maxBlockedSlots);
+}
+
 export function previewToolFaults(value) {
   if (!Array.isArray(value)) return [];
   return value.slice(0, PREVIEW_CONTRACT.maxToolFaults).flatMap((fault) =>
@@ -429,6 +436,7 @@ export async function forwardPreviewRequest({ method, input, previewId, orgSlug,
     ...(PREVIEW_BASELINE_OUTCOMES.has(answer.baselineOutcome) ? { baselineOutcome: answer.baselineOutcome } : {}),
     ...(previewToolFaults(answer.candidateFaults).length > 0 ? { candidateFaults: previewToolFaults(answer.candidateFaults) } : {}),
     ...(answer.baselineAlsoFailed === true ? { baselineAlsoFailed: true } : {}),
+    ...(previewBlockedSlots(answer.dispatchBlockedOn).length > 0 ? { dispatchBlockedOn: previewBlockedSlots(answer.dispatchBlockedOn) } : {}),
     ...(answer.rule === 'one_preview_per_org' ? { rule: answer.rule } : {}),
     ...(PREVIEW_AUTOMATION_ID.test(answer.automationId ?? '') ? { automationId: answer.automationId } : {}),
     ...(PREVIEW_TIMESTAMP.test(answer.startedAt ?? '') ? { startedAt: answer.startedAt } : {}),
