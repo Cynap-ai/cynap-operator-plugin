@@ -1,15 +1,15 @@
 {
   "notice": "GENERATED MIRROR — do not edit directly. Produced by the mirror publisher.",
-  "sourceSha": "f0e182c7a4356bb997999be2d568753293544ced",
+  "sourceSha": "8d8cf910d99fd09a72335f5e90e6b85ec66105b7",
   "transformVersion": 2,
   "generatedBy": "publish-public-mirror.mjs",
   "files": {
     ".claude-plugin/compat.json": "d17949f6f3ee026091b119cdd9a3a4b65d9da868c83d4e1bb0209974cd93419c",
-    ".claude-plugin/marketplace.json": "a1379b446ddbc6911d6a0c3ac5c3a48c56dfaae3def3efb9f21a8d6cc96bde55",
-    ".claude-plugin/plugin.json": "6653e6255ab8832a7211b0f3199483d63e811928c42bbc1c17d49b845f9a2130",
-    ".codex-plugin/plugin.json": "a68f215920a6e5289e8d7d0f88fb168c798fc2ab0e440f633e48b8d5fcbed0a0",
+    ".claude-plugin/marketplace.json": "ee4de93f60bd6676409084ef81512ac317a1699dbe1590ec511f86f89c854529",
+    ".claude-plugin/plugin.json": "305cd180cebea5552c1054a61ee32f6e26f7c13070bcb95374bb8173de1ec912",
+    ".codex-plugin/plugin.json": "11863b2f44959b6690019481d642d7a853706f01e9e8bb1c374ee75c3ce9d8ad",
     "NOTICE": "b7f310f337b372677c9af3e9903e9e94f75645edc2574b32b94789530a7cc8f1",
-    "README.md": "2ce743e524e95657467d8dc122897d70ce175062c28d534de06a0daf1b9ba84e",
+    "README.md": "409cd531a318795dd86a8d33926a45389b2ac2bf885764997288a95068c48d45",
     "__tests__/activation-run-client.test.mjs": "c3eee5fcde294c404f2cf147bbbba82f442c9b6025061d0520bfc177317aec5a",
     "__tests__/app-template-cli.test.mjs": "86c5eac68cbbf56f70813b4085f80b9d59cef0383762826aa198a4cb136e4ab8",
     "__tests__/automatic-grant-refusal.test.mjs": "6866c400d94c26a23c96827a84fc56f8c8870237ad036dda92c44a2a9f2600c9",
@@ -32,7 +32,7 @@
     "__tests__/cynap-propose.test.mjs": "6e4cc61f3c2ce9638756ca3b463341dee8b2cfc7e2d3ef29f0b233cdde10224d",
     "__tests__/cynap-pull-discarded.test.mjs": "22b131aee9a02664e66bedc7584b329dfbb588d80e797d257480741ebe808907",
     "__tests__/cynap-pull.test.mjs": "42cfb9ec50d9b4611a0d90ad4a0cb9df10bc06ba6829741e0d94e058a0dfc281",
-    "__tests__/cynap-push.test.mjs": "53a6dc2be52bd0f0ba8b24de404c5cadcdd5ca9a32d9644231d01d28d221aeef",
+    "__tests__/cynap-push.test.mjs": "ba1e63641bc8d32a824ec036a3e4bb4f3a42ba5342612b7e9b822f6e8401bffc",
     "__tests__/cynap-run-script.test.mjs": "995656cdcb32568ed9fc64a50c5d5a1f8de190e2c8133e732eae567343e79f8f",
     "__tests__/cynap-run.test.mjs": "e5955b87baaffbf81b19eb6e42fa02608d2b3bd2aa7f2a6339f594db9a65b301",
     "__tests__/cynap-status.test.mjs": "a0dd681340a029c05582b17c55e97c5f4fefe9bc727cbeb712f7a88e967bacc8",
@@ -75,7 +75,7 @@
     "bin/cynap-preview.mjs": "b76c5df7a3c7586adc2b213434e641ef07c50bb28d2bceaa9c3db325d767a517",
     "bin/cynap-propose.mjs": "d7f8d029b6539c244a0b96b6a7d03856312b2cb1a6edf2371311314e9ad0953a",
     "bin/cynap-pull.mjs": "6772953231aa8cd15decb2a1c7f6808888ed18fa553085a401f1b4a15a8524ea",
-    "bin/cynap-push.mjs": "e2a353fe718718ae9a6954b10ff472085c9159d53d0ee1cba1275ef420ca64a7",
+    "bin/cynap-push.mjs": "79c3b203c69f7f1566fabc2dd0438e10890f445ad68b753c34564e2ab03d484f",
     "bin/cynap-render.mjs": "007d4f9921dde82db3fe3d8b92e5181a7bedb5ef0f265112e48a9f67f9401ea6",
     "bin/cynap-run-script.mjs": "d9e28c2c1ba82a00ac31d782343505af7f50dbc994f47c2f2e57dbd5908f6b28",
     "bin/cynap-run.mjs": "117c52b7b86c28d9ff672420fabd2df2d6cca7395b4c8357b0f5330b14ecec8e",
@@ -223,6 +223,6 @@
     "skills/platform-invariants/SKILL.md": "37e60eb32479113d1df2a8bd81fb2d6d376a6365a9e27e72ad9e4604c1f15bfd",
     "skills/request-discover/SKILL.md": "38016a939b8346aedcf2fb1e6bb4254a1aafc13f2609e291139e145b67b9ba29",
     "skills/scope-to-workflow/SKILL.md": "aa8880af87476270326c96aeb40fd52a5c8ead199d280ec7e6a534ff85e96564",
-    "skills/summarize-your-change/SKILL.md": "c350cbd58ebde1335b8c1f47bf72712d5b53144977d9ef0e981face862c0c971"
+    "skills/summarize-your-change/SKILL.md": "1ae1d891eb6364fd0cb22bec659e7d4a32b3d14b3c5843e472ece17c0141bfb2"
   }
 }

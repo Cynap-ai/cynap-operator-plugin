@@ -38,7 +38,7 @@ object and pass it as an additional argument alongside `changes` / `message`
 }
 ```
 
-## The six fields
+## The seven fields
 
 - **`what_changed`** (required, 1-500 chars) — one or two sentences
   describing what you changed, in your own words. Not a diff dump — a
@@ -52,6 +52,9 @@ object and pass it as an additional argument alongside `changes` / `message`
   ids or names you edited (e.g. the `{handler-id}` from
   `automations/handlers/{handler-id}/`). Empty array for a schema-only or
   context-only change that touches no automation.
+- **`touched_links`** (optional, up to 24): which touched automation passes
+  work to which, as `{ "from": "<name>", "to": "<name>" }`. See "Links between
+  automations" below.
 - **`intended_outcomes`** (array; see "Intended outcomes" below) — which
   Scope outcome lines this change delivers. Required for a Request-bound
   commit on a build Request that has a published Scope; optional otherwise.
@@ -60,6 +63,31 @@ object and pass it as an additional argument alongside `changes` / `message`
   authoring mode this change falls under: one of `code_execution`, `flow`,
   `deterministic`, `schema`, or `mixed` (if the change spans more than one).
   Use `choose-the-right-mode`'s vocabulary — don't invent a new label.
+
+## Links between automations
+
+A link means `from` starts `to`, or writes data that `to` reads. The owner reads
+it as "Passes work to: <to>" under `from`.
+
+- Use the exact strings from `touched_automations` for both ends. While links are
+  present, each entry there must be unique, with no leading or trailing space.
+- `from` and `to` must differ, and a pair must not repeat.
+- Leave `touched_links` out when the automations do not hand work to each other,
+  or when you are not sure. A wrong link is worse than none.
+- Before you write it, run `/cynap-tools workspace_commit`. If `change_overview` in
+  that schema does not list `touched_links`, leave it out: an older backend drops it
+  without telling you.
+
+```json
+"change_overview": {
+  "what_changed": "The invoice sync now hands each new invoice to a separate check.",
+  "why": "Mismatched totals were found only at month end.",
+  "fix_summary": "Added the check and made the sync start it.",
+  "touched_automations": ["invoice-sync", "invoice-verify"],
+  "touched_links": [{ "from": "invoice-sync", "to": "invoice-verify" }],
+  "mode": "code_execution"
+}
+```
 
 ## Intended outcomes
 
@@ -95,11 +123,10 @@ INSTANCE of it ("patient John Doe's invoice #4021").
 
 The backend independently scrubs the overview for a leaked
 `*_id`/`*_ref`/`subject*`-shaped token (e.g. `patient_id`, `invoice_ref`)
-before it's stored, and will silently drop the WHOLE overview if one slips
-through — the commit itself still succeeds either way, but a scrubbed
-overview means the owner sees "not yet available" instead of your summary.
-Write clean the first time rather than relying on the scrub as a safety
-net.
+before it's stored, and rejects the WHOLE overview if one slips through.
+"When an overview is missing or rejected" below says what that does to the
+commit. Write clean the first time rather than relying on the scrub as a
+safety net.
 
 ## When to send `request_id`
 
@@ -142,8 +169,10 @@ A Request-bound commit with an overview looks like this:
 
 For a commit via `/cynap-push`, write the finished `change_overview`
 object as JSON to `.cynap/change-overview.json` in the workspace directory before running
-the push. `/cynap-push` forwards that object unchanged on `workspace_commit`, validates
-nothing itself, and deletes the file after a successful commit. Invalid JSON stops the push
+the push. `/cynap-push` forwards that object on `workspace_commit`, validates
+nothing itself, and deletes the file after a successful commit. The one exception: if the
+connected backend does not list `touched_links`, the push sends the overview without the links,
+says so, and keeps the file. Rewrite or delete it before the next push. Invalid JSON stops the push
 before any commit. Fix the file before making a Request-bound push.
 
 For an App install, submit the App step with `/cynap-push --request <number>`. The push
@@ -151,21 +180,26 @@ requires the overview and looks up the Request id in the connected Org. The serv
 validates the overview, including Intended outcomes when the Request has a published
 Scope. Follow the `install-an-app-template` skill for the full procedure.
 
-## What happens if you omit `change_overview`
+## When an overview is missing or rejected
 
-On an Org whose Owner approves Changes on the Changes page, a commit the
-Owner must approve **requires** a valid `change_overview`. Without one (or
-with one the backend rejects) the commit is refused with
-`change_overview_required` and nothing is committed: compose the overview
-and commit again. Rebuild-only commits (`/cynap-push --rebuild`) are exempt.
+There is no retry and no separate call to make later: the overview travels on
+the SAME `workspace_commit` call or not at all.
 
-On every other Org nothing breaks: `change_overview` is optional and the
-commit succeeds identically whether or not you supply one. If you omit it
-(or the backend rejects a malformed one), the owner's review pane simply
-shows "Change summary not yet available." instead of your overview. There is no retry,
-no async step, and no separate call to make later — if you want the owner
-to see a summary, supply `change_overview` on the SAME `workspace_commit`
-call.
+- **Any commit:** a shape error (an unknown key, a bad link, a field over its
+  limit) refuses the call at input and nothing is committed. Fix it and commit again.
+- **A Change that needs the Owner's review:** a missing overview, or one rejected for its
+  content (a leaked token) or its size, refuses the commit with
+  `change_overview_required`. Nothing is committed.
+- **An exempt commit** (notes, tests and other commit-only files, or
+  `/cynap-push --rebuild`) may leave the overview out. If you send one and it is
+  rejected for its content or size:
+  - bound to a Request, the commit is refused with `CHANGE_OVERVIEW_INVALID`;
+  - not bound to a Request, the commit lands with `overview_warning` (for example
+    `overview_too_large`) and no overview, so the owner sees "Change summary not
+    yet available."
+
+The whole overview shares a small size budget with the commit's Request record, and
+links use part of it. If you get `overview_too_large`, trim the links first.
 
 ## Checklist
 

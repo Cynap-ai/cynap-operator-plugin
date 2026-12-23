@@ -739,6 +739,34 @@ test('push --request resolves the number and forwards the exact id, overview and
   }
 });
 
+// An older backend strips the field and answers success.
+for (const { name, listed, dropped } of [
+  { name: 'an older backend gets no links and the file is kept', listed: { what_changed: {} }, dropped: true },
+  { name: 'a backend that lists the field gets the links and the file is deleted', listed: { what_changed: {}, touched_links: {} }, dropped: false },
+]) {
+  test(`push with touched_links: ${name}`, async () => {
+    const dir = scratchDir();
+    try {
+      const unlinked = { what_changed: 'x', touched_automations: ['a', 'b'] };
+      const linked = { ...unlinked, touched_links: [{ from: 'a', to: 'b' }] };
+      const path = join(dir, '.cynap', 'change-overview.json');
+      const catalog = { tools: [{ name: 'workspace_commit', inputSchema: { properties: { change_overview: { properties: listed } } } }] };
+      let sent;
+      const callTool = overviewHarness(dir, (args) => { sent = args; });
+      const fetchImpl = async (url, init) => (JSON.parse(init.body).method === 'tools/list'
+        ? { ok: true, json: async () => ({ result: catalog }) } : callTool(url, init));
+      writeFileSync(path, JSON.stringify(linked));
+      const result = await push({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir, '-m', 'edit'], fetchImpl });
+      assert.equal(result.ok, true);
+      assert.deepEqual(sent.change_overview, dropped ? unlinked : linked);
+      assert.equal(existsSync(path), dropped);
+      assert.equal(result.touchedLinksDropped, dropped);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test('plain push without an overview file sends neither change_overview nor request_id', async () => {
   const dir = scratchDir();
   try {

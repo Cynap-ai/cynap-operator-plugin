@@ -15,6 +15,7 @@ import { checkCommitEffectSpan, classifyPath, collectFingerprintPaths, effectFor
 import { buildPushPlan } from '../lib/workspace-diff.mjs';
 import { automationsMissingCustomerAiConfig, formatCustomerAiConfigWarning } from '../lib/customer-ai-config-warning.mjs';
 import { classifyForPush } from '../lib/workspace-kinds.mjs';
+import { listTools } from './cynap-tools.mjs';
 import { runChecksPreflight } from '../lib/workspace-checks-preflight.mjs';
 import { formatRefusal, refusalErrors, refusalRunId, SURFACE_REFUSAL_MESSAGES, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
 import {
@@ -37,6 +38,7 @@ export const VALID_INTENTS = new Set(['edit', 'repair', 'revert', 'provision', '
 const SURFACE_ID_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
 // The overview the `summarize-your-change` skill wrote for this push.
 const CHANGE_OVERVIEW_FILE = 'change-overview.json';
+const TOUCHED_LINKS_DROPPED_NOTICE = `warning: this Cynap backend does not accept touched_links yet, so the commit landed without them. ${RESERVED_DIR}/${CHANGE_OVERVIEW_FILE} was kept; rewrite or delete it before the next push.`;
 const PUSH_FLAGS = new Set([
   ...BASELINE_COMPATIBLE_FLAGS, '--dry-run', '-m', '--message', '--intent', '--rebuild', '--request',
 ]);
@@ -102,8 +104,8 @@ function changeOverviewPath(dir) {
 }
 
 /**
- * The skill-produced `change_overview`, forwarded verbatim. The server owns every rule about its
- * shape (`validateChangeOverview`), so this reads and parses the JSON and checks nothing else.
+ * The skill-produced `change_overview`. The server owns every rule about its shape
+ * (`StructuredOverviewSchema`), so this reads and parses the JSON and checks nothing else.
  * Returns `{ overview }` (null when the skill wrote none) or `{ error }` for unparseable JSON.
  */
 function readChangeOverview(dir) {
@@ -114,6 +116,21 @@ function readChangeOverview(dir) {
   } catch (error) {
     return { error: `${RESERVED_DIR}/${CHANGE_OVERVIEW_FILE} is not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
+}
+
+/**
+ * A backend older than `touched_links` strips it and answers success, so the links
+ * would be lost without a word. Send them only when the connected `workspace_commit` lists the field.
+ */
+async function overviewForBackend(overview, { proxyUrl, fetchImpl }) {
+  if (overview === null || typeof overview !== 'object' || !Object.hasOwn(overview, 'touched_links')) {
+    return { overview, linksDropped: false };
+  }
+  const tools = await listTools({ proxyUrl, fetchImpl });
+  const commit = tools.find((tool) => tool.name === 'workspace_commit');
+  if (commit?.inputSchema?.properties?.change_overview?.properties?.touched_links) return { overview, linksDropped: false };
+  const { touched_links: _dropped, ...rest } = overview;
+  return { overview: rest, linksDropped: true };
 }
 
 async function resolvePushRequest(call, number, org) {
@@ -311,6 +328,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
 
   // Step 4: commit.
   onPhase('committing…');
+  const { overview: sentOverview, linksDropped } = await overviewForBackend(changeOverview, { proxyUrl, fetchImpl });
   const committed = await call('workspace_commit', {
     ...(validated.price_catalog_revision ? { expected_price_catalog_revision: validated.price_catalog_revision } : {}),
     changes,
@@ -318,7 +336,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
     intent: args.intent,
     expected_head_sha: state.base,
     ...(request ? { request_id: request.id } : {}),
-    ...(changeOverview === null ? {} : { change_overview: changeOverview }),
+    ...(sentOverview === null ? {} : { change_overview: sentOverview }),
     ...(args.rebuild ? { rebuild_surface_id: args.rebuild } : {}),
   });
 
@@ -369,7 +387,8 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
   for (const path of plan.updates) nextFiles[path] = local.get(path);
   for (const path of plan.deletes) delete nextFiles[path];
   writeStateAtomic(dir, { org, base: commitSha, files: nextFiles });
-  rmSync(changeOverviewPath(dir), { force: true }); // one overview per commit: never carried to the next push
+  // One overview per commit, never carried to the next push, unless part of it was not sent.
+  if (!linksDropped) rmSync(changeOverviewPath(dir), { force: true });
 
   // Step 6: print the chain position + Spec A's activation block (verbatim, when present).
   const readBack = await call('workspace_get_commit', { sha: commitSha });
@@ -380,6 +399,7 @@ export async function push({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
     ok: true,
     commitSha,
     replayed: committed.replayed === true,
+    touchedLinksDropped: linksDropped,
     plan,
     state: readBack?.ok === false ? null : readBack?.state ?? null,
     position: readBack?.ok === false ? null : readBack?.position ?? null,
@@ -477,6 +497,7 @@ export async function main(argv = process.argv.slice(2), { cwd, fetchImpl } = {}
         chain_state: result.state,
         chain_position: result.position,
         activation: result.activation,
+        ...(result.touchedLinksDropped ? { touched_links_dropped: true } : {}),
         ...(result.candidateUrls.length > 0 ? { candidate_urls: result.candidateUrls } : {}),
         ...(result.surfaceWarnings.length > 0 ? { surface_warnings: result.surfaceWarnings } : {}),
         ...(result.customerAiConfigMissing.length > 0 ? { customer_ai_config_missing: result.customerAiConfigMissing } : {}),
@@ -487,6 +508,7 @@ export async function main(argv = process.argv.slice(2), { cwd, fetchImpl } = {}
   );
   else {
     process.stdout.write(`committed ${result.commitSha}${result.state ? ` (${result.state})` : ''}\n`);
+    if (result.touchedLinksDropped) process.stdout.write(`${TOUCHED_LINKS_DROPPED_NOTICE}\n`);
     for (const url of result.candidateUrls) process.stdout.write(`candidate: ${url}\n`);
     for (const warning of result.surfaceWarnings) process.stdout.write(`${formatSurfaceWarning(warning)}\n`);
     if (result.customerAiConfigMissing.length > 0) process.stdout.write(`${formatCustomerAiConfigWarning(result.customerAiConfigMissing)}\n`);
