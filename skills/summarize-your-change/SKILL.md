@@ -187,7 +187,7 @@ the SAME `workspace_commit` call or not at all.
 
 - **Any commit:** a shape error (an unknown key, a bad link, a field over its
   limit) refuses the call at input and nothing is committed. Fix it and commit again.
-- **A Change that needs the Owner's review:** a missing overview, or one rejected for its
+- **A Change that needs approval:** a missing overview, or one rejected for its
   content (a leaked token) or its size, refuses the commit with
   `change_overview_required`. Nothing is committed.
 - **An exempt commit** (notes, tests and other commit-only files, or
@@ -195,7 +195,7 @@ the SAME `workspace_commit` call or not at all.
   rejected for its content or size:
   - bound to a Request, the commit is refused with `CHANGE_OVERVIEW_INVALID`;
   - not bound to a Request, the commit lands with `overview_warning` (for example
-    `overview_too_large`) and no overview, so the owner sees "Change summary not
+    `overview_too_large`) and no overview, so the approver sees "Change summary not
     yet available."
 
 The whole overview shares a small size budget with the commit's Request record, and
@@ -236,8 +236,8 @@ Prepare the Request proposal with `/cynap-propose <tip-sha> --request <number>` 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator
 can author Owner-class paths and approve their own exact commits on the Changes page. A non-owner
-internal Operator has only Operator/shared authoring classes and needs the authorized
-Owner for commitment and runtime-effect activation. An external Operator remains bounded
+internal Operator has only Operator/shared authoring classes. An Admin among them approves ordinary
+Changes; Request commitment and the changes only an Owner approves (`platform-invariants`) need the Owner. An external Operator remains bounded
 by its live grant, separate commit permission and external data/PHI fences; it cannot
 self-activate. The Request-bound simulated-lifecycle lane requires same-person customer-Operator
 lineage and refuses external authority. The separate requested-build command lane

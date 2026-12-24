@@ -123,7 +123,7 @@ export const SUPERSEDED_HINTS = Object.freeze({
 /** printed under a pass whose write-capable handler recorded no write. */
 export const WROTE_NOTHING_NOTE = 'cynap-preview: warning preview_wrote_nothing — this handler can write (executeSql, knowledge.store or a send tool) '
   + 'but its preview recorded no write. A dry_run input or a branch the fixture never reaches proves nothing about the write path; '
-  + 'preview with input that exercises it. The owner sees this warning on the effect review.';
+  + 'preview with input that exercises it. The approver sees this warning on the effect review.';
 
 /**
  * Starts one attempt and reports only that attempt's own status read. The chain's

@@ -29,9 +29,25 @@ not a deploy, and nothing reaches customers until activation), `/cynap-preview`,
 plugin update and reload (installed automatically at session start; never ask the human to approve either), and any read-only MCP call. When a step refuses, fix the cause and retry
 yourself using the printed `next:` line.
 
-Production is `/cynap-activate`. Run it when the work is ready; the Owner's approval on the Changes page
-(one click) is the approval, so do not ask in chat before running it. Run it in the background, then tell
+Production is `/cynap-activate`. Run it when the work is ready; the approval is one click on the Changes page,
+so do not ask in chat before running it. Run it in the background, then tell
 the human the approval is waiting for them, and in the same message report what will go live (commit, files, irreversible effects).
+
+**Who approves.** An Owner or an Admin of the Org, except the changes only an Owner approves. One such commit makes
+every commit approved with it need an Owner. A commit needs an Owner when:
+
+<!-- generated:owner-only-changes — do not edit; run scripts/build-owner-only-changes.mjs -->
+- `request_bound`: it belongs to a Request.
+- `external_author`: an external operator prepared it.
+- `sender_bindings`: it changes which people a bot recognizes (`communication/sender-bindings.json`).
+- `ai_budget`: it changes the AI budget (`config/ai.json`).
+- `gate_change`: it changes, replaces, deletes or renames an existing check (`checks/`).
+- `public_route`: it changes a website chat or an email address (`communication/webchat/` or `communication/email/`).
+- `unclassified`: Cynap could not tell whether it is one of the changes only an Owner approves.
+<!-- /generated:owner-only-changes -->
+
+A baseline also needs an Owner. `workspace_get_commit` lists a pending commit's reasons in `owner_only_reasons`; an empty list means an
+Admin may approve it. Put such a change in its own commit, after the ordinary ones, so an Admin can approve the rest.
 
 A handler that logs into a vendor site the platform has no built-in provider for declares
 `session_providers: ["org:<id>"]` plus an `integration-provider` descriptor. The Owner enrolls the

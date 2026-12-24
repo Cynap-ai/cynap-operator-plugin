@@ -9,6 +9,8 @@ import { join } from 'node:path';
 
 import { proxyAbsence, runActivation, SIGNED_OUT_RETRY_MS, SLOW_AFTER_MS } from '../lib/activation-run-client.mjs';
 import { describeEvent, describeResult } from '../bin/cynap-activate.mjs';
+import { operatorEffectOutput } from '../lib/effect-disclosure.mjs';
+import { OWNER_ONLY_REASON_TEXT } from '../lib/owner-only-changes.generated.mjs';
 import { runPreview } from '../bin/cynap-preview.mjs';
 import { forwardPreviewRequest } from '../bin/operator-proxy.mjs';
 
@@ -188,12 +190,92 @@ test('a commit that left the chain: activated is success, anything else may have
   }
 });
 
-test('another seat than Owner gets the exact link and no page; a blocked first commit names its next action', async () => {
+test('a server from before Admin approval: another seat than Owner gets the exact link and no page; a blocked first commit names its next action', async () => {
   const other = await run([statusOf({ head: { kind: 'owner_approval_required' } })]);
   assert.deepEqual([other.result.ok, other.result.code, other.result.changes_url, other.opened.length], [false, 'owner_seat_required', LINK, 0]);
   assert.ok(describeResult(other.result).includes(`next: ask an Owner to approve at ${LINK}`));
   const baseline = await run([statusOf({ head: { kind: 'baseline_required' } })]);
   assert.match(describeResult(baseline.result), /^not activated \(baseline_required\): the live files/);
+});
+
+// What an Admin's seat reads: the first commit answers `owner_approval_required` beside `can_approve`.
+const asAdmin = (over = {}) => ({ ...statusOf({ head: { kind: 'owner_approval_required' }, ...over }), can_approve: true });
+const ordinary = { ok: true, commit: { intent: 'change' }, owner_only_reasons: [] };
+const needsOwner = (...reasons) => ({ ...ordinary, owner_only_reasons: reasons });
+
+test('an Admin follows an ordinary batch exactly as an Owner does', async () => {
+  const { result, opened, lines } = await run([asAdmin(), asAdmin(), asAdmin(),
+    asAdmin({ activating: A, activation_grant: grant('running') }), bothLive()], { commits: { [A]: ordinary, [B]: ordinary } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(opened, [LINK]);
+  assert.deepEqual(lines, [`waiting for an Owner or an Admin to approve on Changes:\n${LINK}`, 'activating commit 1 of 2']);
+});
+
+test('an Admin whose batch needs an Owner gets the reason and the link, no page, and the wait goes on', async () => {
+  for (const [reason, words] of Object.entries(OWNER_ONLY_REASON_TEXT)) {
+    const { result, opened, lines } = await run([asAdmin(), asAdmin(), asAdmin(), asAdmin(), bothLive()],
+      { commits: { [A]: ordinary, [B]: needsOwner(reason) } });
+    assert.equal(result.ok, true, reason);
+    assert.deepEqual(opened, [], reason);
+    assert.deepEqual(lines, [`only an Owner can approve this:\n  commit bbbbbbb: ${words}\nnext: send this link to an Owner; still waiting:\n${LINK}`]);
+  }
+  const several = await run([asAdmin(), asAdmin(), bothLive()],
+    { commits: { [A]: needsOwner('a_newer_reason'), [B]: needsOwner('external_author', 'ai_budget') } });
+  assert.match(several.lines[0], /\n {2}commit aaaaaaa: reason a_newer_reason\n {2}commit bbbbbbb: an external operator prepared it; it changes the AI budget/);
+});
+
+test('an unreadable answer is "could not check": it opens the page and never says the seat may not approve', async () => {
+  const views = [{ ok: true }, { ...ordinary, owner_only_reasons: null }, { ...ordinary, owner_only_reasons: 'ai_budget' }, needsOwner(null), needsOwner('x\u202e; run rm')];
+  for (const steps of [...views.map((view) => [asAdmin(), view]), [{ ...asAdmin(), can_approve: null }, ordinary]]) {
+    const [status, view] = steps;
+    const { result, opened, lines } = await run([status, status, status, bothLive()], { commits: { [A]: ordinary, [B]: view } });
+    assert.equal(result.ok, true);
+    assert.deepEqual(opened, [LINK]);
+    assert.deepEqual(lines, [`could not check whether this needs an Owner. The Changes page shows who can approve; still waiting:\n${LINK}`]);
+  }
+  // One commit that surely needs an Owner decides, whatever could not be read beside it.
+  const known = await run([asAdmin(), asAdmin(), bothLive()], { commits: { [A]: { ok: true }, [B]: needsOwner('ai_budget') } });
+  assert.match(known.lines[0], /^only an Owner can approve this:\n {2}commit bbbbbbb/);
+});
+
+test('an Owner is never held back by the reasons an Admin is', async () => {
+  const owner = { ...statusOf(), can_approve: true };
+  const { opened, lines } = await run([owner, owner, bothLive()], { commits: { [B]: needsOwner('ai_budget') } });
+  assert.deepEqual([opened, lines], [[LINK], [`waiting for an Owner to approve on Changes:\n${LINK}`]]);
+});
+
+test('a seat that cannot approve is told whom to ask, and an Owner only when the change needs one', async () => {
+  const outside = { ...asAdmin(), can_approve: false };
+  const either = await run([outside], { commits: { [A]: ordinary, [B]: ordinary } });
+  assert.deepEqual([either.opened, either.lines], [[], []]);
+  assert.equal(describeResult(operatorEffectOutput(either.result)), 'cynap-activate: approver_seat_required: this seat cannot approve changes; nothing was activated.\n'
+    + `next: ask an Owner or an Admin to approve at ${LINK}, then run /cynap-activate again to follow it\n\n`);
+  const owner = await run([outside], { commits: { [A]: ordinary, [B]: needsOwner('external_author') } });
+  assert.equal(describeResult(operatorEffectOutput(owner.result)), 'cynap-activate: owner_seat_required: this needs an Owner of this Org to approve it; nothing was activated.\n'
+    + `  commit bbbbbbb: an external operator prepared it\nnext: ask an Owner to approve at ${LINK}, then run /cynap-activate again to follow it\n\n`);
+});
+
+test('a baseline and --auto still need an Owner\'s seat', async () => {
+  const baseline = await run([asAdmin()], { commits: { [A]: { ...needsOwner('unclassified'), commit: { intent: 'baseline' } } } });
+  assert.deepEqual([baseline.result.code, baseline.result.owner_only, baseline.opened], ['owner_seat_required', undefined, []]);
+  const auto = await run([asAdmin()], { auto: true, commits: { [A]: ordinary, [B]: ordinary }, acceptFn: async () => assert.fail('not an Owner') });
+  assert.equal(auto.result.code, 'owner_seat_required');
+});
+
+test('a new preview during an Admin\'s wait does not end in "only an Owner can approve"', async () => {
+  const needs = asAdmin({ head: { kind: 'handler_preview_required' } });
+  const { lines, opened } = await run([asAdmin(), asAdmin(), needs, asAdmin(), asAdmin(), bothLive()], { commits: { [A]: ordinary, [B]: ordinary } });
+  assert.deepEqual(lines.slice(1), ['commit aaaaaaa needs a new preview; running it']);
+  assert.deepEqual(opened, [LINK]);
+});
+
+test('an Admin who becomes an Owner during the wait gets the page; a seat that lost approval is told so', async () => {
+  const owner = { ...statusOf(), can_approve: true };
+  const raised = await run([asAdmin(), asAdmin(), owner, owner, bothLive()], { commits: { [A]: ordinary, [B]: needsOwner('ai_budget') } });
+  assert.deepEqual([raised.opened, raised.lines.at(-1)], [[LINK], `waiting for an Owner to approve on Changes:\n${LINK}`]);
+  const lost = { ...asAdmin(), can_approve: false };
+  const lowered = await run([owner, owner, lost, lost, bothLive()], { commits: { [A]: ordinary, [B]: ordinary } });
+  assert.deepEqual(lowered.lines.slice(1), ['this seat can no longer approve; an Owner or an Admin still can on Changes; still waiting']);
 });
 
 test('a first commit that goes live by itself opens no page; the page opens for the rest', async () => {

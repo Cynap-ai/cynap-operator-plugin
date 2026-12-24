@@ -16,14 +16,14 @@ names. Keep these details in private engineering records, not customer copy.
 ## Publish a handler change
 
 Only `code_execution` handlers have a preview. Flow and deterministic modes have no preview.
-A worker handler with `capabilities: ["browser"]` previews like any other: it runs on data copies, the vendor session never enters the VM, and every write is captured and listed for owner approval at activation. Activation needs a passing `/cynap-preview`. Probation still applies after activation.
+A worker handler with `capabilities: ["browser"]` previews like any other: it runs on data copies, the vendor session never enters the VM, and every write is captured and listed for approval at activation. Activation needs a passing `/cynap-preview`. Probation still applies after activation.
 A preview requires a committed fixture input file for the selected trigger;
 add that file before running `/cynap-preview <automation-id> <commit-sha>`.
 
 Handler code must not use raw network APIs such as `fetch` or `node:https`. Call
 `ctx.tools.http` with a declared destination so preview can capture the effect.
 
-Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. The organization owner then reviews the server-read commit and handler diff in the approval page; approval freezes the commit, bundle hash and live generation. The owner activates that approved commit on the Changes page (`/cynap-activate`). Do not use `handler_upload` or paste source into an approval form.
+Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. An Owner or an Admin then reviews the server-read commit and handler diff on the Changes page; approval freezes the commit, bundle hash and live generation. `/cynap-activate` opens that page, and the platform activates the approved commit. Do not use `handler_upload` or paste source into an approval form.
 
 A new automation for a Request takes two commits, because one commit cannot hold both: first the handler
 with its config and its check, then its line in `solutions.json` in a new commit on top. Preview the first
@@ -44,7 +44,7 @@ what your change introduces. `WHERE` literals are never checked. A model or SQL 
 warning, not a refusal.
 
 A pass whose handler can write (`executeSql`, `knowledge.store`, a send tool) but recorded no write
-carries `preview_wrote_nothing`, and the owner sees it. Preview with input that reaches the write;
+carries `preview_wrote_nothing`, and the approver sees it. Preview with input that reaches the write;
 a `dry_run` input proves nothing about the write path.
 
 If activation returns `handler_unproven`, run `/cynap-preview <automation-id> <commit-sha>` and obtain a passing preview for the exact bundle. If it returns `preview_unavailable`, preview admission is closed and this commit blocks the ordered chain; stop and report it instead of retrying activation. `bundle_hash_mismatch` means the checked bundle differs from the approved one. `handler_base_moved` means the live generation advanced; make a new commit against the new base and request a fresh approval. `handler_effect_absent` means recovery fenced an effect that never committed; inspect the receipt and retry through the new commit path. A bad handler is repaired forward with a new commit, approval and activation. Do not roll back an older pointer over a newer generation.
@@ -68,7 +68,7 @@ List every host the handler calls, **exactly**: `api.example.com`, never `*.exam
   without whitespace, a trailing dot, escapes, scheme, path, credentials, port, or IP literals.
 - Temporary Ship A window: an unchanged legacy field may survive unrelated edits against the
   platform's trusted accepted baseline. Once repaired, it cannot regress. Locked runs still refuse
-  wildcard claims. Repair the complete exact set, push, and obtain fresh Owner approval.
+  wildcard claims. Repair the complete exact set, push, and obtain a fresh approval.
 - In a locked Org (every self-serve Org) the run reaches only these hosts, through the broker
   (`ctx.tools.http`). The broker refuses `http:`, a non-443 port, an IP literal, a host outside
   the list, a caller-supplied `Host` header, and a redirect to a host outside the list. Each
@@ -547,4 +547,4 @@ declares `effect: { automation, key }`: the child automation whose green run pro
 - `trigger_data.caller` is written by the platform on every action run. Never read an identity from input and never
   write `caller` yourself.
 
-A browser declaration requires the founder grant for the Org at every activation, preview and run. On `capability_not_granted`, request that grant and preserve the Owner-approved browser intent. Declare only the sessions the handler needs, up to eight providers.
+A browser declaration requires the founder grant for the Org at every activation, preview and run. On `capability_not_granted`, request that grant and preserve the approved browser intent. Declare only the sessions the handler needs, up to eight providers.

@@ -20,7 +20,7 @@ all failed assertions still refuse activation. The server's criterion report is 
 ## When to run it
 
 Right after `workspace_commit` returns a `commit_sha`, and before you run
-`/cynap-activate <commit_sha>` (the Owner approves on the Changes page, and the plugin
+`/cynap-activate <commit_sha>` (an Owner or an Admin approves on the Changes page, and the plugin
 activates the commit for you). Pass the commit
 sha you just committed.
 

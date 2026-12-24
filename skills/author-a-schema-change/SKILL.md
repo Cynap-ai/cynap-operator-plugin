@@ -28,7 +28,7 @@ refused. Do not proceed on `schema_change_not_admitted`.
 
 Author only admitted additive changes through the operator workspace. The dry
 run reports admission only; the proposed DDL appears on the Changes
-page. A schema change is approved by the org owner at activation (push and checks run automatically):
+page. A schema change is approved by an Owner or an Admin at activation (push and checks run automatically):
 `workspace_commit` records the plan, `/cynap-checks <commit-sha>` verifies the
 pending bytes, and `/cynap-activate <commit-sha>` opens the Changes page with
 the exact delta and DDL before applying it. Wait for the activation's terminal
@@ -199,8 +199,8 @@ stored.
 7. Only for a **new** entity, declare its initial pipeline together. Never
    change an existing entity's pipeline through the operator route, except to
    add a missing `pipeline.dropout_stages` (values ⊆ `pipeline.stages`).
-8. After a passing dry run, commit, run `/cynap-checks <commit-sha>`, then have the owner
-   review the Changes page through `/cynap-activate <commit-sha>`. Confirm the
+8. After a passing dry run, commit, run `/cynap-checks <commit-sha>`, then have an Owner or
+   an Admin review the Changes page through `/cynap-activate <commit-sha>`. Confirm the
    terminal activation and registry state.
 9. In any other authoring skill that reads/writes this entity type, use
    `getSchemaRegistry()`/`resolveTableForType()`, never a hardcoded table

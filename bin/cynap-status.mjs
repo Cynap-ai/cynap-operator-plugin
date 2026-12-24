@@ -49,6 +49,14 @@ export async function status({ cwd = process.cwd(), argv = [], fetchImpl = fetch
     behind: Boolean(state && state.base !== platform.accepted_tip) };
 }
 
+/** The next action as printed. An Admin's seat runs the same command an Owner's does; the server names it only for an Owner.
+ * A baseline is approved in its own review, never through that command. */
+function nextActionFor(platform, activation) {
+  const action = activation?.next_action;
+  return action?.kind === 'owner_approval_required' && platform.can_approve === true && platform.baseline?.commit_sha !== activation.commit_sha
+    ? { ...action, command: `/cynap-activate ${activation.commit_sha}` } : action;
+}
+
 export function formatStatus(result) {
   const lines = [];
   for (const proxy of result.proxies ?? []) {
@@ -81,7 +89,7 @@ export function formatStatus(result) {
     } else if (entry || activation) {
       lines.push(`activation ${target}: ${activation?.state ?? 'pending; native activation detail unavailable'}`);
       if (activation?.failure_code) lines.push(`  failure: ${activation.failure_code}`);
-      const next = formatNextAction(activation?.next_action);
+      const next = formatNextAction(nextActionFor(s, activation));
       lines.push(next ? `  ${next.replaceAll('\n', '\n  ')}` : `  Check status with exact SHA: /cynap-status --commit ${target}`);
     } else {
       lines.push(`activation ${target}: unknown; missing from pending is not proof of success.`);
@@ -91,7 +99,7 @@ export function formatStatus(result) {
   lines.push(`pending chain: ${chain.length}`);
   for (const commit of chain) {
     const activation = s.pending?.find((entry) => entry.commit_sha === commit.sha);
-    const action = activation?.next_action;
+    const action = nextActionFor(s, activation);
     lines.push(`  ${commit.sha} by ${commit.author_id ?? activation?.author ?? 'unknown'}: ${activation?.state ?? 'pending'}${action?.kind === 'blocked_by_chain' ? ` (blocked by ${action.next_commit_sha})` : ''}`);
     const next = formatNextAction(action);
     if (next) lines.push(`    ${next.replaceAll('\n', '\n    ')}`);

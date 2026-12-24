@@ -137,7 +137,7 @@ Read this before editing a pulled org tree. Each row names the SDK path kind;
 | `surface-source` | `surfaces/*/**` (allowed source types) | activate⁴ | activate⁴ | activate⁴ |
 | `surface-bundle` | derived bundle; no authorable path | human | human | human |
 
-`activate` = `/cynap-push` then `/cynap-activate <sha>` with owner consent.
+`activate` = `/cynap-push` then `/cynap-activate <sha>` and its approval on the Changes page.
 `commit-only` = `/cynap-push`; a commit containing **only** commit-only kinds
 auto-activates. `preview` = push, obtain a passing handler preview for that
 exact commit, then activate. `human` = not operator-routable; stop, report the exact operation
@@ -149,7 +149,7 @@ stop and hand off to platform on-call.
 ² Source deletion has no handler build effect, but still needs activation.
 ³ Editing or deleting an existing check must be separate from runtime changes;
 a newly created suite can accompany them. See `/cynap-checks`.
-⁴ The surface build runs during push; owner approval still follows. See
+⁴ The surface build runs during push; approval on the Changes page still follows. See
 `author-a-surface`.
 ⁵ `reconcile` means push, then, when the next action reports `baseline_required`
 for unstamped live files, stop and hand off to platform on-call.

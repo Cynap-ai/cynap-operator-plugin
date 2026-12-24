@@ -84,7 +84,7 @@ names `analytics/saved-queries/<name>.sql` in the same change.
    coverage and vocabulary.
 3. **Commit** (`/cynap-push`).
 4. **Run the checks** at the commit: `/cynap-checks <sha>`.
-5. **Activate** (`/cynap-activate`) — the owner approves.
+5. **Activate** (`/cynap-activate`) — an Owner or an Admin approves.
 6. **First run**: `operator_saved_query_run` with the query `name`.
 
 Result-shape rules — the row cap, the cell types, enum membership — are

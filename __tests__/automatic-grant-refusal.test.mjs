@@ -11,7 +11,7 @@ import { operatorEffectOutput } from '../lib/effect-disclosure.mjs';
 import { formatRefusal } from '../lib/format-refusal.mjs';
 
 const REASONS = ['environment_not_production', 'org_not_allowlisted', 'org_slug_mismatch', 'no_operator_access', 'not_owner'];
-const HINT = '--auto works only on the platform test Org cynap-e2e; on any other Org an Owner accepts on the Changes page.';
+const HINT = '--auto works only on the platform test Org cynap-e2e; on any other Org an Owner or an Admin approves on the Changes page.';
 const realHome = process.env.HOME;
 let home;
 

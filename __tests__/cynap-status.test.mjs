@@ -21,6 +21,20 @@ test('exact commit status distinguishes pending, failure, success and absent evi
   assert.throws(() => parseStatusArgs(['--commit', 'short']), /Usage/);
 });
 
+test('an Admin reads the same /cynap-activate command an Owner reads; any other seat and an older server do not', () => {
+  const print = (seat, next_action) => formatStatus({ ok: true, org: 'cynap-e2e', workspace: { root: '/w' }, proxies: [], commit: SHA,
+    platform: { accepted_tip: SHA, base_ref: { kind: 'digest', value: TIP }, chain: [{ sha: SHA }], ...seat,
+      pending: [{ commit_sha: SHA, state: 'pending_activation', next_action }] } });
+  const approval = { kind: 'owner_approval_required', portal_path: '/x' };
+  const admin = print({ can_approve: true }, approval);
+  assert.equal(admin, print({ can_approve: true }, { kind: 'step_up_and_activate', command: `/cynap-activate ${SHA}` }));
+  assert.equal(admin.match(new RegExp(`next: /cynap-activate ${SHA}`, 'g')).length, 2);
+  for (const seat of [{}, { can_approve: false }, { can_approve: null }, { can_approve: true, baseline: { state: 'accepted', commit_sha: SHA } }]) {
+    assert.match(print(seat, approval), /\n {4}next: owner_approval_required\n/);
+    assert.doesNotMatch(print(seat, approval), /cynap-activate/);
+  }
+});
+
 test('status reads the chain through MCP, shows degraded cause and stale local base', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cyn-status-'));
   const dir = join(root, 'CynapOperator', 'cynap-e2e');

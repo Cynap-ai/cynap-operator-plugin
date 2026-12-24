@@ -10,7 +10,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-push.mjs" $ARGUMENTS
 ```
 
 A push is a draft: it commits to the org's accepted chain and deploys nothing. Run it without asking
-in chat; `/cynap-activate` opens the Changes page, where the Owner approves with one click. See the lifecycle rule in `platform-invariants`.
+in chat; `/cynap-activate` opens the Changes page, where it is approved with one click. See the lifecycle rule in `platform-invariants`.
 
 Plans creates/updates/deletes against `.cynap/state.json`, then:
 
@@ -90,7 +90,7 @@ or a colour literal, one `file:line:column: message [rule]` per finding naming t
 
 **`--rebuild <surfaceId>`** commits no file changes and rebuilds that surface against the current
 platform builder — how a new Surface SDK minor reaches an approved surface (there are no silent
-platform rebuilds). Design findings in unchanged source are warnings here, never a refusal. The rebuild is a draft like any push; the Owner approves it at activation.
+platform rebuilds). Design findings in unchanged source are warnings here, never a refusal. The rebuild is a draft like any push; it is approved at activation.
 
 **Runtime changes need `/cynap-activate <commit_sha>` separately.** A commit
 containing only commit-only files auto-activates.

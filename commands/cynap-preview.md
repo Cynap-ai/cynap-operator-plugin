@@ -46,7 +46,7 @@ the integration whose run slot was taken. Follow the printed step once; do not p
 each try competes with live runs. No error text or payload is ever shown. Never print row
 data from a preview copy.
 
-Browser handlers (`capabilities: ["browser"]`) preview like any other handler: the vendor session never enters the preview VM, page loads use it server-side, and every write is captured. Activation needs a pass. After a pass, run `/cynap-activate <commit-sha>`; any captured write is listed on the owner approval page.
+Browser handlers (`capabilities: ["browser"]`) preview like any other handler: the vendor session never enters the preview VM, page loads use it server-side, and every write is captured. Activation needs a pass. After a pass, run `/cynap-activate <commit-sha>`; any captured write is listed on the Changes page for approval.
 
 `handler_unproven` on activation calls for `/cynap-preview <automation-id>
 <commit-sha>` on the exact committed handler bundle. `preview_unavailable`

@@ -11,7 +11,7 @@ import { runActivation } from '../lib/activation-run-client.mjs';
 import { ACTIVATE_GRANT_PATH, CONTROL_FILE, CONTROL_HEADER } from './operator-proxy.mjs';
 import { runPreview } from './cynap-preview.mjs';
 import { describeReady } from '../lib/activation-readiness.mjs';
-import { formatPreviewFailure, formatRefusal, FROZEN_CHAIN_NEXT_STEP, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
+import { describeOwnerOnly, formatPreviewFailure, formatRefusal, FROZEN_CHAIN_NEXT_STEP, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
 import { resolveOrgSlug } from '../lib/workspace-sync.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
 
@@ -116,9 +116,13 @@ export function describeEvent(event) {
     case 'first_commit_first': return `waiting: commit ${short(event.commit_sha)} is going live first, with no approval needed now`;
     case 'next_action_changed': return event.kind === 'handler_preview_required'
       ? `commit ${short(event.commit_sha)} needs a new preview; running it`
-      : event.kind === 'owner_approval_required' ? 'only an Owner can approve this on Changes; still waiting'
+      : event.kind === 'owner_approval_required' ? (event.code === 'approver_seat_required'
+        ? 'this seat can no longer approve; an Owner or an Admin still can on Changes; still waiting'
+        : 'only an Owner can approve this on Changes; still waiting')
       : `commit ${short(event.commit_sha)} now needs something else first (${event.kind}); still waiting. See /cynap-status.`;
-    case 'approval_needed': return `waiting for an Owner to approve on Changes:\n${event.url}`;
+    case 'approval_needed': return `waiting for ${event.admin_may_approve ? 'an Owner or an Admin' : 'an Owner'} to approve on Changes:\n${event.url}`;
+    case 'owner_needed': return `only an Owner can approve this:\n${describeOwnerOnly(event.owner_only)}\nnext: send this link to an Owner; still waiting:\n${event.url}`;
+    case 'approver_unknown': return `could not check whether this needs an Owner. The Changes page shows who can approve; still waiting:\n${event.url}`;
     default: return String(event.state);
   }
 }

@@ -51,7 +51,7 @@ it with the commit you expect before blaming the code.
 | Reason | Who acts | What to do next |
 |---|---|---|
 | `descriptor_not_pushed` | you | Push `integrations/providers/<id>.json`. |
-| `descriptor_not_activated` | the Owner | The Owner activates the commit that adds the descriptor. |
+| `descriptor_not_activated` | the Owner | Run `/cynap-activate` on the commit that adds the descriptor; an Owner or an Admin approves it. |
 | `not_enrolled` | the Owner | The Owner enrolls the login in Integrations. |
 | `descriptor_digest_mismatch` | the Owner | The descriptor changed since enrollment. The Owner re-enrolls. |
 | `connection_not_connected` | the Owner | The Owner reconnects it in Integrations. |
@@ -187,9 +187,9 @@ its run token. A refused call surfaces to the handler as `egress_blocked`; the
 | `scheme_not_https` | you | Call the host over `https://`. Plain `http:` is never allowed. |
 | `port_not_443` | you | Drop the explicit port. Only 443 is allowed. |
 | `ip_literal` | you | Call the host by name, never by IP address. |
-| `host_shape_invalid` | you | Check the reported `execution.http_allowlist` field and array index. New or changed declarations must already be canonical exact ASCII/punycode hosts; repair the complete exact set, push, and obtain fresh Owner approval. Ship A permits only unchanged legacy fields against the platform's trusted accepted baseline; a repaired field cannot regress. A locked run also refuses non-exact URL hosts. |
+| `host_shape_invalid` | you | Check the reported `execution.http_allowlist` field and array index. New or changed declarations must already be canonical exact ASCII/punycode hosts; repair the complete exact set, push, and obtain a fresh approval. Ship A permits only unchanged legacy fields against the platform's trusted accepted baseline; a repaired field cannot regress. A locked run also refuses non-exact URL hosts. |
 | `host_denied` | you | The host is a platform host that no approval can admit. Use the platform's own tools instead. |
-| `host_not_in_claim` | you | The host is not in this automation's `http_allowlist`, or the Owner has not approved the content that adds it. Add the exact host, push, and ask the Owner to approve. |
+| `host_not_in_claim` | you | The host is not in this automation's `http_allowlist`, or the content that adds it has not been approved. Add the exact host, push, and run `/cynap-activate`; an Owner or an Admin approves it. |
 | `caller_host_header` | you | Remove the `Host` header from the request. The broker sets it from the URL. |
 
 A redirect to a host outside the list is refused the same way, on the redirect's host.

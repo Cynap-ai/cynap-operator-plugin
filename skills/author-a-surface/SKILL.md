@@ -642,5 +642,5 @@ Run `/cynap-push --dry-run -m "<message>"` for validator feedback, then push.
 The platform builds the source before accepting the commit, and `/cynap-push`
 prints a `candidate:` URL per built surface: open it as the Owner or an Admin to
 see the committed-but-unapproved view (read tools only). Run
-`/cynap-checks <sha>` and then `/cynap-activate <sha>` (the Owner's approval on the Changes page is the approval; do not ask in chat first); a
+`/cynap-checks <sha>` and then `/cynap-activate <sha>` (the click on the Changes page is the approval; do not ask in chat first); a
 successful push alone does not publish the surface.

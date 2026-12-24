@@ -25,7 +25,7 @@ and preview spend before authoring the call.
 For `execution.http_allowlist`, author each destination as a canonical exact lowercase ASCII/punycode
 hostname. No wildcards, IP literals, whitespace, trailing dot, percent escapes, scheme, path,
 credentials or port. New or changed invalid fields refuse with `host_shape_invalid` and field/index;
-one invalid member refuses the entire list. Repair the complete exact set and obtain fresh Owner
+one invalid member refuses the entire list. Repair the complete exact set and obtain a fresh
 approval through normal activation. An absent list retains deterministic HTTP's existing SSRF-only
 contract; an empty list admits nothing.
 

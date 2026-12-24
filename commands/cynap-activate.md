@@ -1,12 +1,13 @@
 ---
-description: Make an accepted Cynap workspace commit live. The Owner approves once on the Changes page.
+description: Make an accepted Cynap workspace commit live. An Owner or an Admin approves once on the Changes page.
 argument-hint: "<commit-sha> [--auto] | --through <commit-sha>"
 ---
 
 # /cynap-activate
 
 Use this when `workspace_commit` or `workspace_status` returns
-`next_action.kind: step_up_and_activate` or `handler_preview_required`. Run it once with the
+`next_action.kind: step_up_and_activate` or `handler_preview_required`, or `owner_approval_required` while
+`workspace_status` says `can_approve: true` (an Admin's seat). Run it once with the
 digest of the last commit you want live.
 `next_action.kind: reconciling` means the platform is finishing a stalled activation: do not
 re-activate, discard or re-push that commit. Check `workspace_status` again later.
@@ -17,8 +18,9 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" $ARGUMENTS
 
 For a Request-bound Change, run `/cynap-propose` on the full pending lineage first. This command prints the exact Request proposal tip’s Changes link and exits. The Owner grants the Request in Changes; the platform activates its members and delivers the Request.
 
-For an unbound Change, run this when the work is ready; do not ask in chat first. The Owner's approval on the Changes page is
-the approval, so run it and tell the human it is waiting. See the lifecycle rule in `platform-invariants`.
+For an unbound Change, run this when the work is ready; do not ask in chat first. The click on the Changes page is
+the approval, so run it and tell the human it is waiting. An Owner or an Admin approves, except the changes only an Owner
+approves, and an Admin runs this command as an Owner does. `platform-invariants` has the rule and lists those changes.
 
 **Run it in the background.** It waits with no time limit until the commit is live, which can take hours. Redirect its
 output to a file. Read that file for the approval link, and again when the command ends. If the process is killed, nothing is lost: run the same command again
@@ -28,13 +30,16 @@ What it does, for the commit you name and every pending commit before it:
 
 1. Previews every handler commit, oldest first. The first preview that does not pass stops the command before any page
    opens. It prints only the verdict code, fixed operator text, and effect kinds with counts. Never show preview row data.
-2. Opens the Changes page once and prints its link. An Owner approves all of those commits there with one click.
+2. Opens the Changes page once and prints its link. All of those commits are approved there with one click.
    With `CYNAP_OPERATOR_NO_BROWSER=1` in this command's own environment it opens nothing and only prints the link.
 3. Prints one line per commit as they go live, oldest first, and exits 0 when the named commit is live.
 
 A first commit that goes live by itself is waited for; the page opens only for the rest.
 
-If the Owner approves fewer commits than you named, the command follows them, then prints the link again for the rest.
+When an Admin runs it and a commit needs an Owner, it opens no page. It names the commit, the reason and the link, and keeps
+waiting: send that link to an Owner. When it could not check who may approve, it says so and opens the page, which shows who can.
+
+If fewer commits are approved than you named, the command follows them, then prints the link again for the rest.
 It opens no second tab. If a commit needs a new preview during the wait, the command runs it.
 
 If the proxy is away (an update, a restart, a new sign-in) or the platform answers 429, 502, 503 or 504, the command says
@@ -43,10 +48,12 @@ An approval already given does not depend on the session.
 
 It exits 1, with a reason, when:
 
-- `owner_seat_required`: this seat cannot approve. Send an Owner the printed Changes link. After the approval, run the
-  command again to follow it.
+- `approver_seat_required`: this seat cannot approve. Send an Owner or an Admin the printed Changes link. After the
+  approval, run the command again to follow it.
+- `owner_seat_required`: this seat cannot approve, and only an Owner can approve this. Send an Owner the printed Changes
+  link, then run the command again to follow it.
 - `activation_stopped` or `activation_expired`: the approval ended before the commit went live. The output names where it
-  stopped, why, and what is still pending. The Owner can Retry on the Changes page; then run the command again. An
+  stopped, why, and what is still pending. Whoever may approve it can Retry on the Changes page; then run the command again. An
   approval that had already ended when the command started is printed once and does not end the run. A commit that had
   already started when its approval ended is finished by the platform, so the command keeps waiting for it.
 - `commit_not_on_chain`: the commit may have been discarded, or have gone live more than 50 activations ago. Run
@@ -70,8 +77,8 @@ are live, the command prints the link for the rest.
 
 A browser handler (`capabilities: ["browser"]`) activates like any other handler: only through a
 passing preview. Run `/cynap-preview <automation-id> <commit-sha>`; activation needs a pass. A pass
-with zero captured writes needs no further owner approval; every captured write is listed on the
-owner approval page and must be approved there.
+with zero captured writes needs no further approval; every captured write is listed on the
+Changes page and must be approved there.
 
 `handler_unproven` means this exact handler bundle lacks a passing proof: run
 `/cynap-preview <automation-id> <commit-sha>`, then re-read status. A
