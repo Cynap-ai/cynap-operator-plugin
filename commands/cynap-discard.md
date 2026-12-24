@@ -7,7 +7,9 @@ argument-hint: "<commit-sha> --reason <text> [--dry-run] [--json]"
 
 Use this when a pending commit can never activate, most often because `/cynap-activate` refused it.
 A refused commit blocks every commit behind it (`blocked_by_chain`), so pushing a fix on top does
-not help. Discarding is the only way out: there is no revert.
+not help. There is no revert: either the commit is discarded here, or an Owner presses
+"Remove this Change" on the Changes page. A discard leaves the Request behind the commit claimed.
+Remove puts it back in the queue when its current claim sent the commit.
 
 ```sh
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-discard.mjs" $ARGUMENTS
@@ -35,7 +37,8 @@ To keep any change from a discarded commit, push it again as a new commit.
 ## Who may discard
 
 You may discard a range only if you authored every commit in it, or you hold the Owner seat. A
-commit bound to a Request can be discarded only by the Owner.
+commit bound to a Request can be discarded only by the Owner. A Change that waits for the Owner's yes or no is
+not discarded here, whoever asks: the Owner declines it on the Changes page.
 
 ## Refusals
 
@@ -45,6 +48,7 @@ commit bound to a Request can be discarded only by the Owner.
 | `commit_activating` | a commit in the range is activating now | Wait, check `/cynap-status`, then retry if it is still pending. |
 | `commit_orphaned` | the commit was already discarded | Run `/cynap-status`, then `/cynap-pull`. |
 | `forbidden_actor` | you did not author every commit in the range | Ask the Owner, or discard from a later commit that is all yours. |
+| `change_awaits_decision` | the commit is part of a proposal that waits for the Owner's yes or no | Decline it on the Changes page. |
 | `workspace_writes_frozen` | the org's workspace writes are frozen | Nothing can be discarded until the freeze is lifted. |
 
 **Never retry blindly.** If no reply came back (`outcome_unknown`), the discard may have landed.

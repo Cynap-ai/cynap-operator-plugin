@@ -63,6 +63,7 @@ const DISCARD_HINTS = Object.freeze({
   commit_orphaned: 'that commit was already discarded. Run /cynap-status, then /cynap-pull.',
   commit_activating: 'a commit in that range is activating right now. Wait for the activation to finish, check /cynap-status, then run /cynap-discard again if it is still pending.',
   forbidden_actor: 'you may discard only a range whose every commit you authored. Ask the Owner to discard it, or discard from a later commit that is all yours.',
+  change_awaits_decision: "this Change waits for the Owner's yes or no. Decline it on the Changes page.",
   workspace_writes_frozen: 'workspace writes are frozen for this org. Nothing can be discarded until the freeze is lifted.',
 });
 
