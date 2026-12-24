@@ -12,6 +12,14 @@ Use this when you hold a claimed build Request and your change for it is ready f
    For an App install, submit that commit with `/cynap-push --request <number>`.
 2. Your local checks pass for that commit (`/cynap-checks`, and `/cynap-preview` for a handler).
 
+A new automation takes two commits, because one commit cannot hold both:
+
+1. The handler with its config and its check.
+2. The line in `solutions.json` that adds the automation to a Solution, in a new commit on top.
+
+Run `/cynap-preview <automation> <first-commit>` for the first commit, then propose the second one.
+The proposal carries both, and one approval puts them live in order.
+
 Run it once with that commit digest and the Request's number:
 
 ```sh
@@ -29,8 +37,8 @@ Propose the exact tip of the Request’s pending Changes. The Owner reviews the 
    version and this commit.
 3. Calls `request_operator_transition` with `verb: propose`, the commit digest and that receipt.
 
-It prints one line on success. On a refusal it prints the server's code, then a next step, and
-exits non-zero. Add `--json` for the raw result.
+It prints one line on success. On a refusal it prints what is wrong, the files or the automation it
+is about, and the server's next step: who acts, and the command when there is one. It exits non-zero. Add `--json` for the raw result.
 
 Do not call `workspace_prepare_commit_proof` yourself. It is not on your tool list. Preparing a
 proof needs a stronger credential than your session holds, so the proxy mints one for this
@@ -41,23 +49,10 @@ single call and discards it. It is never shown to you or stored.
 - `request_not_claimed`: the Request is in another state. Claim it first, or read it with
   `request_get` to see who holds it.
 - `forbidden_actor`, `tool_not_available` or `proof_credential_refused`: your seat cannot
-  prepare a proof. Today only the Owner can (or an external Operator whose grant includes
-  commit and Request-claim permission). A member who is not the Owner cannot. Ask the Owner to
-  run `/cynap-propose` with the same commit digest and Request number.
-- `REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED`: the Request has a published Scope, and your
-  commit's overview does not cite it. Make a new Request-bound commit with `/cynap-push --request <number>` whose
-  `change_overview.intended_outcomes` each cite at least one Scope outcome line (see the
-  `summarize-your-change` skill), then propose the new commit.
-- `REQUEST_ARTIFACT_UNOWNED`: a file your commit adds or changes belongs to no Solution. Add
-  the listed paths to a Solution entry in `solutions.json`, commit again, then propose the new
-  commit.
-- `REQUEST_PREAPPROVAL_PROOF_INVALID`: the receipt no longer matches. The Request changed
-  between the read and the proposal, or the receipt was made for another commit. Run the
-  command again; it prepares a fresh receipt.
-- `REQUEST_PREAPPROVAL_PROOF_EXPIRED`: the receipt timed out before the proposal landed. Run
-  the command again.
+  prepare a proof. The Owner, or an operator with a grant, has to claim and build this request.
 - `proof_credential_failed`: the proxy could not mint the credential. Run `/cynap-status`; if
   your sign-in expired, run `/cynap-connect`, then run this command again.
 
-Any other code is the server's own refusal. Report the code and the Request number; do not
-retry in a loop.
+Every other refusal is the server's, and it prints its own next step. Do that step, then run this
+command again. When the step is the Owner's or Cynap's, report the code and the Request number; do
+not retry in a loop.

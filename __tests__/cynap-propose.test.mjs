@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import {
-  describeProposeRefusal, main, parseProposeArgs, refusalCode, runProposeFlow,
+  describeProposeRefusal, main, parseProposeArgs, runProposeFlow,
 } from '../bin/cynap-propose.mjs';
 import {
   CONTROL_HEADER, PREPARE_PROOF_PATH, classifyProofAnswer, createProxyServer, parsePrepareProofRequest,
@@ -271,26 +271,28 @@ test('the bin stops at a proof refusal and never calls the transition', async ()
   assert.deepEqual(calls.map((call) => call.name), ['request_get']);
   const text = describeProposeRefusal(result);
   assert.match(text, /forbidden_actor/);
-  assert.match(text, /only the Owner/);
+  assert.match(text, /The Owner, or an operator with a grant, has to claim and build this request\./);
 });
 
-test('a server refusal of the transition is surfaced with its code and a next step', async () => {
-  const refusal = { ok: false, code: 'REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED', message: 'A build Request with a published Scope needs Intended outcomes.' };
+test('a server refusal of the transition prints its files and the server\'s own next step, once', async () => {
+  const reason = 'Add these files to `solutions.json` in a new commit on top, then propose that commit.';
+  const refusal = { ok: false, code: 'request_artifact_unowned', paths: ['automations/handlers/a/config.json'], total: 21,
+    message: `These files belong to no Solution.\nNext step (you): ${reason}`, next_action: { owner: 'operator', reason, retryable: false } };
   const { fetchImpl } = mcpDouble({ request_get: claimed, request_operator_transition: refusal });
   const result = await runProposeFlow({ slug: 'acme', commitSha: SHA, number: 12, fetchImpl,
     prepare: async () => ({ ok: true, commit_sha: SHA, receipt: RECEIPT }) });
   assert.deepEqual(result, refusal);
   const text = describeProposeRefusal(result);
-  assert.match(text, /^cynap-propose: refused \(REQUEST_PROPOSAL_INTENDED_OUTCOMES_REQUIRED\)\n/);
-  assert.match(text, /cynap-propose: A build Request with a published Scope needs Intended outcomes\./);
-  assert.match(text, /Next step: .*intended_outcomes/);
+  assert.match(text, /^cynap-propose: refused \(request_artifact_unowned\)\n/);
+  assert.match(text, /automations\/handlers\/a\/config\.json\n {2}… 20 more/);
+  assert.equal(text.split(reason).length, 2);
 });
 
-test('refusalCode finds a REQUEST_* code inside a plain-text server refusal', () => {
-  assert.equal(refusalCode({ ok: false, code: 'tool_error', message: 'REQUEST_PREAPPROVAL_PROOF_EXPIRED: Pre-approval proof receipt has expired' }),
-    'REQUEST_PREAPPROVAL_PROOF_EXPIRED');
-  assert.equal(refusalCode({ ok: false, code: 'forbidden_actor', message: 'REQUEST_X' }), 'forbidden_actor');
-  assert.equal(refusalCode({ ok: false, code: 'something_else' }), 'something_else');
+test('a missing preview prints the command for the commit that lacks it', () => {
+  const command = `/cynap-preview remind ${SHA}`;
+  const text = describeProposeRefusal({ ok: false, code: 'handler_preview_required', message: 'No passing preview.',
+    next_action: { owner: 'operator', reason: 'Run the preview.', retryable: false, command } });
+  assert.match(text, new RegExp(`next: ${command}`));
 });
 
 test('main prints one outcome line on success and exits non-zero on a refusal', async () => {

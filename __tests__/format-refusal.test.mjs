@@ -28,7 +28,7 @@ test('preview admission and proof refusals give the operator a concrete route', 
 // The next step comes from the server's resolver, printed once; the plugin invents none.
 test('a refusal prints the server next step once, with its command, and nothing of its own', () => {
   const sha = 'a'.repeat(64);
-  const line = 'Next step (you): Run /cynap-preview for the automation at this commit, then ask the Owner to approve again.';
+  const line = 'Next step (you): Run the preview for this automation at this commit, then repeat this step.';
   const text = formatRefusal({ ok: false, code: 'handler_unproven', message: `No pass preview stands.\n${line}`,
     next_action: { owner: 'operator', retryable: false, reason: line.slice('Next step (you): '.length), command: `/cynap-preview a1 ${sha}` } });
   assert.equal(text.split(line).length - 1, 1);
@@ -200,11 +200,10 @@ test('preview_running without the running attempt\'s details still states the ru
     /attempt p1 is still running\. Wait for its verdict with \/cynap-preview status p1/);
 });
 
-test('a frozen workspace refusal points the agent at the runbook decision tree', () => {
+test('a frozen workspace refusal prints one next step', () => {
   const text = formatRefusal({ ok: false, code: 'workspace_writes_frozen' }, { command: 'cynap-push' });
-  assert.match(text, /Next step \(Cynap\):/);
-  assert.match(text, /next: read-only diagnosis, then draft the platform-admin request from the "Frozen handler activation: decision tree" section of the workspace-activation-incomplete runbook/);
-  assert.match(text, /do not retry or re-activate/);
+  assert.match(text, /Next step \(Cynap\): Nothing is wrong with your commit\. Wait for the freeze to lift, then retry\./);
+  assert.equal(text.match(/next(?: step)?\b[^:\n]*:/gi).length, 1);
 });
 
 

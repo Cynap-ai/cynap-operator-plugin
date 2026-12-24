@@ -25,6 +25,11 @@ Handler code must not use raw network APIs such as `fetch` or `node:https`. Call
 
 Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. The organization owner then reviews the server-read commit and handler diff in the approval page; approval freezes the commit, bundle hash and live generation. The owner activates that approved commit on the Changes page (`/cynap-activate`). Do not use `handler_upload` or paste source into an approval form.
 
+A new automation for a Request takes two commits, because one commit cannot hold both: first the handler
+with its config and its check, then its line in `solutions.json` in a new commit on top. Preview the first
+commit, then run `/cynap-propose <second-commit> --request <number>`. One approval puts both live in order.
+A new webhook automation cannot be proposed for a Request yet.
+
 Push refuses what would only fail live, and names the file and line:
 
 | Refusal | Fix |

@@ -113,8 +113,8 @@ export async function readPreviewStatus({ slug, attemptId, fetchImpl = fetch, no
 
 /** What to do after a superseded attempt, per closed reason. */
 export const SUPERSEDED_HINTS = Object.freeze({
-  key_changed: 'cynap-preview: superseded (key_changed) — this commit is no longer on the accepted chain, or the handler inputs changed before the run started. '
-    + 'Run /cynap-status, then preview this automation at the pending commit that carries it.',
+  key_changed: 'cynap-preview: superseded (key_changed) — this commit is no longer on the accepted chain, the handler inputs changed, or your claim on the Request ended before the run started. '
+    + 'Run /cynap-status, then preview this automation at the pending commit that carries it. If your claim ended, claim the Request again before you propose.',
   replaced_by_newer: 'cynap-preview: superseded (replaced_by_newer) — a preview of this automation at a newer commit replaced it in the queue. Read that attempt instead.',
   commit_discarded: 'cynap-preview: superseded (commit_discarded) — its commit was discarded from the chain. Preview the commit that replaced it.',
   queue_expired: 'cynap-preview: superseded (queue_expired) — it waited past the queue deadline without starting. Start it again.',
