@@ -22,6 +22,7 @@ instead of working around it.
 | `workspace:read-ops` | Diagnose runs (see `debug-a-run`) | `runs_query`, `journal_describe`, `journal_query`, `mcp_call_query` (member operators only), `journal_count`, `run_evidence_get`, `customer_ai_readiness_get`, `customer_ai_models` |
 | `workspace:read-ops` | Read release evidence, one run's attempted writes, recent runs, org health and saved-query aggregates | `release_evidence_get`, `automation_run_writes`, `automation_runs_list`, `workspace_health`, `operator_saved_query_run` |
 | `workspace:propose` | Propose a suggestion, escalate to Cynap, reconcile or start a run | `suggestion_propose`, `escalation_raise`, `automation_run_reconcile`, `automation_run_trigger` |
+| `workspace:propose` | Attach an explainer video to a waiting Change (see `explain-a-change`) | `work_media_presign`, `work_media_attach` |
 
 Scope families:
 

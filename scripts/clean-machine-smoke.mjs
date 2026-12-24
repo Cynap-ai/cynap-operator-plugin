@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // §8.1. The original PR-time projected-tree probe remains below. The
-// post-publish mode is a five-leg public-mirror journey, with command seams so
+// post-publish mode is a six-leg public-mirror journey, with command seams so
 // its decisions can be unit-tested without network access.
 
 import { createHash } from 'node:crypto';
@@ -459,6 +459,45 @@ async function runAppTemplateLeg(ctx) {
   });
 }
 
+/**
+ * The installed explainer renderer, on its shipped sample. A machine without the browser or ffmpeg is
+ * reported as NOT RUN, unless CYNAP_EXPLAINER_REQUIRED=1 says the machine was prepared for it.
+ */
+export function runExplainerProbe({ pluginPath, execFileSyncImpl = execFileSync, env = process.env }) {
+  const renderer = join(pluginPath, 'explainer', 'render.mjs');
+  const last = (text) => JSON.parse(String(text).trim().split('\n').at(-1));
+  const call = (args) => {
+    try {
+      return last(execFileSyncImpl(process.execPath, [renderer, ...args], { env, encoding: 'utf8', timeout: 10 * 60_000, stdio: ['ignore', 'pipe', 'pipe'] }));
+    } catch (error) {
+      if (!error.stdout) throw error;
+      return last(error.stdout);
+    }
+  };
+  const ready = call(['--check']);
+  if (ready.code === 'toolchain_missing' && env.CYNAP_EXPLAINER_REQUIRED !== '1') throw new NotRun(ready.message);
+  if (ready.ok !== true) throw new Error(`clean-machine-smoke: the explainer renderer is not ready: ${JSON.stringify(ready)}`);
+  const out = mkdtempSync(join(tmpdir(), 'cynap-explainer-probe-'));
+  try {
+    const result = call(['--storyboard', join(pluginPath, 'explainer', 'sample', 'storyboard.json'), '--out', out]);
+    if (result.ok !== true) throw new Error(`clean-machine-smoke: the shipped sample did not render: ${JSON.stringify(result)}`);
+    const marks = readFileSync(join(out, 'video.mp4'), 'latin1').split('Made with AI').length - 1;
+    if (marks !== 1) throw new Error(`clean-machine-smoke: the rendered video carries ${marks} AI marks, expected 1`);
+    if (!readFileSync(join(out, 'captions.vtt'), 'utf8').startsWith('WEBVTT\n')) throw new Error('clean-machine-smoke: the render has no captions');
+    return result;
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+
+async function runExplainerLeg(ctx) {
+  return withFreshHome(async (homeDir) => {
+    const env = withHome(homeDir, ctx.baseEnv);
+    const installed = installPinnedTag({ tag: `v${ctx.currentVersion}`, expectedVersion: ctx.currentVersion, homeDir, env, ...ctx });
+    runExplainerProbe({ pluginPath: installed.installPath, execFileSyncImpl: ctx.execFileSyncImpl, env });
+  });
+}
+
 // The self-update leg only asserts against a previous tag whose OWN published self-update
 // plan is complete. Older tags ship working `plugin_outdated` detection but
 // their uninstall of the legacy `cynap-plugins` marketplace fails closed when
@@ -604,6 +643,7 @@ export async function runPostPublishCleanMachineJourney({
     ['Refusals', () => runRefusalsLeg(ctx)],
     ['Autonomous self-update', () => runAutonomousUpdateLeg(ctx, previousTag)],
     ['App template CLI', () => runAppTemplateLeg(ctx)],
+    ['Explainer render', () => runExplainerLeg(ctx)],
   ];
   const failed = [];
   for (const [name, run] of legs) {
@@ -669,7 +709,7 @@ export async function runCleanMachineSmoke({
  * and the version is the next one after them, so the upgrade leg always moves to a higher release.
  */
 const PUBLIC_MIRROR_URL = 'https://github.com/Cynap-ai/cynap-operator-plugin.git';
-const JOURNEY_LEGS = 5;
+const JOURNEY_LEGS = 6;
 
 export async function runLocalProjectionJourney({ execFileSyncImpl = execFileSync, stdout = process.stdout } = {}) {
   let publish;

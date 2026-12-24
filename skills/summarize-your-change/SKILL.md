@@ -247,6 +247,11 @@ checks the live commit-and-claim grant and existing execution/data fences. Inspe
 stage's contract before promising end-to-end delivery; claiming never bypasses quote,
 funding, proof, Owner approval or activation gates.
 
+## When text is not enough
+
+If the Owner will find the Change hard to follow from text, the `explain-a-change` skill makes a short
+captioned video from this overview. It is optional and runs after the commit, before `/cynap-propose`.
+
 ## Criterion report
 
 Read the acceptance-criterion IDs from the Request Scope view. Add optional `proves: ["c1", "c2"]`

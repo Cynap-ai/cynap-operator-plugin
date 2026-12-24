@@ -1,0 +1,106 @@
+/* The one look of every explainer. Colours are Cynap's light product palette, headings are Manrope and
+   everything else is Inter. Sizes assume 1920x1080, often watched at a third of that, so nothing a
+   viewer has to read is smaller than 30px. Everything below y=900 stays empty for the captions. */
+
+@font-face { font-family: 'Inter'; font-weight: 100 900; font-display: block; src: url('./fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-weight: 100 900; font-display: block; src: url('./fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Manrope'; font-weight: 200 800; font-display: block; src: url('./fonts/manrope-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Manrope'; font-weight: 200 800; font-display: block; src: url('./fonts/manrope-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  --background: oklch(0.976 0.0042 197.1);
+  --ink: oklch(0.228 0.034 234.9);
+  --ink-soft: oklch(0.462 0.025 223.5);
+  --surface: oklch(1 0 0);
+  --surface-quiet: oklch(0.953 0.006 197);
+  --line: oklch(0.833 0.012 205);
+  --primary: oklch(0.326 0.049 211.9);
+  --on-primary: oklch(1 0 0);
+  --accent: oklch(0.49 0.088 193.8);
+  --accent-soft: oklch(0.928 0.042 187.2);
+  --warning: oklch(0.48 0.105 80);
+  --warning-soft: oklch(0.945 0.045 85);
+  --ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; }
+body { background: var(--background); color: var(--ink); font: 400 42px/1.35 'Inter', sans-serif; font-kerning: normal; -webkit-font-smoothing: antialiased; }
+h1, h2 { font-family: 'Manrope', sans-serif; font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
+h1 { font-size: 76px; line-height: 1.12; }
+h2 { font-size: 50px; line-height: 1.25; letter-spacing: -0.02em; }
+strong { font-weight: 600; }
+
+/* The frame around every scene, added by explainer.mjs. It never moves, so cuts feel calm. */
+.frame { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 18px; padding: 52px 120px 0; font-size: 28px; color: var(--ink-soft); }
+.frame svg { width: 36px; height: 38px; fill: var(--ink); }
+.frame .frame-title { color: var(--ink); font-weight: 600; }
+.frame .frame-note { margin-left: auto; }
+
+/* The scene fills the space between the frame and the captions. The heading always sits in the same
+   place; what follows is centred in the rest. */
+.scene { position: absolute; left: 120px; right: 120px; top: 170px; height: 720px; display: flex; flex-direction: column; gap: 40px; }
+.scene > :not(.head) { margin-block: auto; }
+.head { display: grid; gap: 18px; max-width: 1500px; }
+.kicker { font-size: 36px; font-weight: 600; color: var(--accent); }
+.soft { color: var(--ink-soft); }
+.lead { font-size: 40px; line-height: 1.4; color: var(--ink-soft); }
+
+/* Layout helpers */
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: center; }
+.stack { display: grid; gap: 28px; }
+.flow { display: flex; align-items: stretch; gap: 20px; }
+.flow > .step { flex: 1 1 0; }
+.flow > [data-arrow] { flex: 0 0 76px; align-self: center; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 32px; }
+/* Children share one place, so one can take over from another. */
+.swap { display: inline-grid; justify-items: end; align-items: center; }
+.swap > * { grid-area: 1 / 1; }
+
+/* Pieces */
+.card, .panel, .step { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 44px 48px; }
+.panel.quiet { background: var(--surface-quiet); }
+.panel.strong { border-color: var(--accent); }
+.step { display: grid; align-content: start; gap: 20px; font-size: 36px; line-height: 1.35; }
+.step strong { font-size: 42px; line-height: 1.25; }
+.step.now { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.rows { padding: 0; }
+.rows > * { padding: 28px 48px; }
+.rows > * + * { border-top: 2px solid var(--line); }
+.pill { display: inline-block; padding: 8px 24px; border-radius: 999px; font-size: 34px; font-weight: 600; white-space: nowrap; background: var(--surface-quiet); color: var(--ink-soft); }
+.pill.good { background: var(--accent-soft); color: var(--primary); }
+.pill.wait { background: var(--warning-soft); color: var(--warning); }
+.point { display: flex; align-items: center; gap: 32px; font-size: 48px; line-height: 1.3; }
+.bar { height: 20px; border-radius: 999px; background: var(--surface-quiet); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: calc(var(--value, 1) * 100%); border-radius: inherit; background: var(--accent); transform-origin: left; animation: grow calc(var(--for, 1.2) * 1s) var(--ease) calc(var(--at, 0) * 1s) both; }
+.still { display: block; max-width: 100%; border: 2px solid var(--line); border-radius: var(--radius); }
+
+[data-icon] { display: inline-block; flex: none; width: 76px; height: 76px; margin-left: -10px; color: var(--accent); }
+.now [data-icon] { color: inherit; }
+[data-icon] svg, [data-check] svg, [data-arrow] svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+[data-arrow] { display: block; height: 40px; color: var(--accent); }
+[data-count] { display: inline-block; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+[data-check] { display: inline-block; flex: none; width: 64px; height: 64px; color: var(--accent); }
+[data-draw] { stroke-dasharray: 1; animation: draw 0.7s var(--ease) calc(var(--at, 0) * 1s) both; }
+[data-draw='second'] { animation-delay: calc(var(--at, 0) * 1s + 0.35s); }
+
+/* Motion: --at is when (seconds into the scene). data-in arrives, data-out leaves at --until. */
+[data-in] { animation: rise 0.7s var(--ease) calc(var(--at, 0) * 1s) both; }
+[data-in='fade'] { animation-name: fade; }
+[data-out] { animation: depart 0.35s ease calc(var(--until, 0) * 1s) forwards; }
+[data-in][data-out] { animation: rise 0.7s var(--ease) calc(var(--at, 0) * 1s) both, depart 0.35s ease calc(var(--until, 0) * 1s) forwards; }
+.scene { animation: leave 0.3s ease calc(var(--scene-seconds) * 1s - 0.3s) forwards; }
+.scene.last { animation: none; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes depart { to { opacity: 0; } }
+@keyframes leave { to { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+/* Hidden until it starts: a round line cap would show as a dot. */
+@keyframes draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }

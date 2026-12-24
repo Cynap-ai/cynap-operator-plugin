@@ -4,7 +4,7 @@
 
 # Cynap Operator Plugin
 
-Version 0.19.384. A Claude Code / Codex plugin that connects a working
+Version 0.19.385. A Claude Code / Codex plugin that connects a working
 directory to the Cynap operator plane — one organization per directory, over
 MCP.
 
@@ -70,6 +70,10 @@ documents the Request lookup, dry run and refusal behavior.
   correctly on the Cynap platform: choosing the right automation mode,
   authoring flows/handlers/deterministic automations/schema changes, and the
   platform's hard invariants.
+- `explainer/` — the renderer behind the `explain-a-change` skill: a scene
+  template, bundled fonts and `render.mjs`, which makes a short captioned
+  video on your own machine. It needs a pinned headless browser and ffmpeg;
+  `node explainer/render.mjs --check` says what is missing.
 - `scripts/version-probe.mjs` — a conformance gate you can run yourself:
   `node scripts/version-probe.mjs`.
 - `scripts/clean-machine-smoke.mjs` — the clean-machine journey probe: proves

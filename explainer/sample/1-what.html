@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scene</title>
+<link rel="stylesheet" href="/template/explainer.css">
+<script type="module" src="/template/explainer.mjs"></script>
+</head>
+<body>
+<main class="scene">
+  <div class="columns">
+    <div class="head">
+      <p class="kicker" data-in style="--at: 0.1">What this Change does</p>
+      <h1 data-in style="--at: 0.3">Quotes with no reply get a follow-up</h1>
+    </div>
+    <div class="card stack" data-in style="--at: 1">
+      <div class="line"><i data-icon="document"></i>
+        <span class="swap">
+          <span class="pill wait" data-out style="--until: 3.4">No reply</span>
+          <span class="pill good" data-in="fade" style="--at: 3.7">Follow-up drafted</span>
+        </span>
+      </div>
+      <h2>Oak staircase</h2>
+      <p class="soft">Days without a reply: <span data-count="0:3" style="--at: 1.6; --for: 1.6">3</span></p>
+      <div class="bar" style="--at: 1.6; --for: 1.8"><i></i></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

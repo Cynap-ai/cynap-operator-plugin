@@ -1,0 +1,12 @@
+{
+  "title": "Quote follow-ups",
+  "fps": 30,
+  "stills_source": "none",
+  "scenes": [
+    { "file": "1-what.html", "seconds": 8, "caption": "This Change adds one thing: a quote that gets no reply for three days gets a follow-up message." },
+    { "file": "2-today.html", "seconds": 9, "caption": "Today, somebody has to remember to look back. Nothing shows which quotes have gone quiet." },
+    { "file": "3-next.html", "seconds": 10, "caption": "After it goes live, three days without a reply starts a draft. Your team checks the draft and sends it." },
+    { "file": "4-team.html", "seconds": 9, "caption": "Your team stops searching and starts from a draft. Sending is still their decision, every time." },
+    { "file": "5-same.html", "seconds": 9, "caption": "Quotes with a reply are left alone, prices do not change, and each quote gets one follow-up at most." }
+  ]
+}

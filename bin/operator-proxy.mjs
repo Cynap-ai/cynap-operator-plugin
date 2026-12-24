@@ -90,7 +90,9 @@ export const REMINT_SKEW_SECONDS = 60;
  * The backend parity test (`proxy-idempotent-parity.test.ts`) compares this
  * set with WORKSPACE_READ_TOOLS ∪ OPS_READ_TOOLS; a name in one and not the other must
  * be a named exclusion there. `build_facts_query` is safe to retry: a vote carries a
- * caller `vote_id`, so a duplicated vote line is deduped by the report. */
+ * caller `vote_id`, so a duplicated vote line is deduped by the report.
+ * `work_media_presign` stores nothing: a second call only signs another link. `work_media_attach` is
+ * deliberately NOT here. */
 export const IDEMPOTENT_TOOL_NAMES = new Set([
   'build_facts_query',
   'workspace_status',
@@ -115,6 +117,7 @@ export const IDEMPOTENT_TOOL_NAMES = new Set([
   'automation_runs_list',
   'automation_run_writes',
   'operator_saved_query_run',
+  'work_media_presign',
 ]);
 
 /** API Gateway's integration timeout is ~29-31s; treat any 504 as the cold-start signal. */
