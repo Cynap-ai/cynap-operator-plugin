@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import * as client from '../lib/activation-run-client.mjs';
 import { proxyAbsence, runActivation, SIGNED_OUT_RETRY_MS, SLOW_AFTER_MS } from '../lib/activation-run-client.mjs';
 import { describeEvent, describeResult } from '../bin/cynap-activate.mjs';
 import { operatorEffectOutput } from '../lib/effect-disclosure.mjs';
@@ -297,6 +298,39 @@ test('a first commit that goes live by itself opens no page; the page opens for 
   assert.deepEqual(opened, [LINK]);
   assert.match(lines[0], /commit aaaaaaa is going live first/);
   assert.equal(lines.length, 2);
+});
+
+const NOTE = 'This goes live with the next operator note. While an approved Request is being delivered, it waits.';
+const noteFirst = (over = {}) => statusOf({ head: { kind: 'auto_activates', message: NOTE }, ...over });
+
+test('a note that stays first ends the run with its message, both ways out and the link', async () => {
+  const { opened, result, lines, waits } = await run([noteFirst()]);
+  assert.deepEqual(result, { ok: false, code: 'note_waiting', commit_sha: B, first_commit: A, message: NOTE, changes_url: LINK });
+  assert.equal(waits.reduce((sum, ms) => sum + ms, 0), client.NOTE_STILL_MS);
+  assert.equal(lines.length, 1);
+  assert.deepEqual(opened, []);
+  const said = describeResult(result);
+  assert.ok(said.includes(NOTE));
+  assert.match(said, /push one more operator note; while an approved Request is still being delivered \(up to about 70 minutes\), push it after that/);
+  assert.ok(said.includes(`or an Owner approves commit bbbbbbb on Changes: ${LINK}`), said);
+});
+
+test('a waiting note that was itself named offers no approval', async () => {
+  const status = noteFirst({ pending: [B] });
+  status.pending[0].waiting = { stop: 'needs_no_approval' };
+  const { result } = await run([status]);
+  assert.deepEqual([result.code, 'changes_url' in result], ['note_waiting', false]);
+  assert.doesNotMatch(describeResult(result), /Owner approves/);
+});
+
+test('a note that moves is waited for as before, and each new first note starts its own wait', async () => {
+  const almost = Array.from({ length: 20 }, () => noteFirst());
+  const next = Array.from({ length: 20 }, () => noteFirst({ pending: [B], live: A }));
+  const { result, lines } = await run([...almost, noteFirst({ activating: A }), ...next, bothLive()]);
+  assert.equal(result.ok, true);
+  assert.match(lines[0], /commit aaaaaaa is going live first/);
+  const running = Array.from({ length: 60 }, () => noteFirst({ activation_grant: grant('running', { shas: [C], total: 1 }) }));
+  assert.equal((await run([noteFirst(), ...running, bothLive()])).result.ok, true);
 });
 
 test('a Request-bound commit answers with its Request\'s own link and opens nothing', async () => {

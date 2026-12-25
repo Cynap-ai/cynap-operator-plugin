@@ -34,7 +34,8 @@ What it does, for the commit you name and every pending commit before it:
    With `CYNAP_OPERATOR_NO_BROWSER=1` in this command's own environment it opens nothing and only prints the link.
 3. Prints one line per commit as they go live, oldest first, and exits 0 when the named commit is live.
 
-A first commit that goes live by itself is waited for; the page opens only for the rest.
+A first commit that goes live by itself is waited for; the page opens only for the rest. An operator note that stands first
+for two minutes without moving ends the command (`note_waiting`).
 
 When an Admin runs it and a commit needs an Owner, it opens no page. It names the commit, the reason and the link, and keeps
 waiting: send that link to an Owner. When it could not check who may approve, it says so and opens the page, which shows who can.
@@ -60,6 +61,10 @@ It exits 1, with a reason, when:
   `/cynap-status`.
 - A preview could not start, for example `preview_daily_cap` or `preview_queue_full`. The line says when to run again.
 - A read failed for another reason. The line gives it. An approval on the Changes page is not affected: run the same
+  command again.
+- `note_waiting`: the first pending commit is an operator note that waited for a Request's delivery. It goes live with the
+  next operator note, or when an Owner approves the later commit on Changes. While that delivery is still under way (up to
+  about 70 minutes) another note waits too, so push it after that. The output gives the link. Then run the
   command again.
 - `not_activated (<next action>)`: the first pending commit needs something else first.
 

@@ -99,6 +99,10 @@ containing only commit-only files auto-activates.
 
 ## `--baseline` (Owner, first checkpoint only)
 
+A workspace that cannot publish without a baseline is refused `selected_workspace_tree_unprovable`, and no
+page update or App action goes out. Do not start a baseline then. Cynap has to approve it for this workspace first. Contact Cynap;
+no Owner is asked before that. Everything below applies after that approval.
+
 `/cynap-push --baseline` asks the server to record the Org's current live tree as the first proven
 checkpoint of its history (intent `baseline`). It sends only `{ intent: 'baseline', expected_head_sha }`
 from `.cynap/state.json`: it does not read the working directory, plans nothing, and refuses every other
@@ -114,8 +118,8 @@ server sends one). The Owner approves the baseline on the Changes page; `/cynap-
 Two outcomes are not success:
 
 - `baseline_discarded` (state `refused`): the baseline commit was discarded before it was activated, by
-  `/cynap-discard` or by a later discard of an earlier commit. Follow the block's `next_action`: it says
-  "run /cynap-push --baseline again" only when a retry can succeed, and otherwise names what is in the way
+  `/cynap-discard` or by a later discard of an earlier commit. Follow the block's `next_action`: it puts
+  Cynap's approval first, says "run /cynap-push --baseline again" only when a retry can succeed, and otherwise names what is in the way
   (pending commits, a freeze or claim, an App overlay, or a checkpoint that already exists).
 - `unproven`: the server cannot show the baseline commit activated or still pending. The command stops
   and prints `/cynap-status --baseline <request-id>`; do not re-send. Report it to Cynap if it persists.

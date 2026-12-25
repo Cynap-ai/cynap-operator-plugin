@@ -153,6 +153,13 @@ export function describeResult(result) {
     return `cynap-activate: ${result.code}: ${describeEnd(result)}; still pending: ${result.remaining.map(short).join(', ')}\n` +
       (noRetryHint(result) ? `next: ${noRetryHint(result)}\n` : `next: /cynap-status says why. Fix that, then Retry on Changes${result.changes_url ? ` at ${result.changes_url}` : ''} and run /cynap-activate ${result.commit_sha}\n`);
   }
+  if (result.code === 'note_waiting') {
+    return `not activated: commit ${short(result.first_commit)} is an operator note and stands first. ${result.message}\n` +
+      // The server does not say whether a delivery is still under way, so the advice must hold in both cases.
+      'next: push one more operator note; while an approved Request is still being delivered (up to about 70 minutes), push it after that' +
+      `${result.changes_url ? `, or an Owner approves commit ${short(result.commit_sha)} on Changes: ${result.changes_url}` : ''}\n` +
+      `then run /cynap-activate ${result.commit_sha} again\n`;
+  }
   if (result.code === 'not_activated') {
     const { kind } = result.next_action;
     return `not activated (${kind}): ${NOT_ACTIVATED_HINTS[kind] ?? 'see /cynap-status for the next step.'}\n${result.changes_url ? `changes: ${result.changes_url}\n` : ''}`;
@@ -165,7 +172,7 @@ export function describeResult(result) {
 }
 
 /** The CLI builds these from typed fields; every other answer goes through the closed projection. */
-const OWN_RESULTS = new Set(['activation_stopped', 'activation_expired', 'not_activated']);
+const OWN_RESULTS = new Set(['activation_stopped', 'activation_expired', 'not_activated', 'note_waiting']);
 
 export async function main(argv = process.argv.slice(2)) {
   const { commitSha, json, auto } = parseActivateArgs(argv);

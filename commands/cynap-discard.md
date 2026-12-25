@@ -29,7 +29,9 @@ check the range first with `--dry-run`.
 
 If the range holds the Org's accepted baseline commit, the discard also retires that baseline request:
 `workspace_status` then reads it `refused` with `baseline_discarded`, and its `next_action` says whether
-`/cynap-push --baseline` can be run again.
+a retry can succeed. A retry needs Cynap's approval too: This workspace needs a baseline before it can publish. Do not
+start one and do not ask the Owner for one. Cynap has to approve it for this workspace first. Contact Cynap. After that
+approval, run `/cynap-push --baseline` again.
 
 After a discard, run `/cynap-pull` before editing so your local base is the accepted tip again.
 To keep any change from a discarded commit, push it again as a new commit.

@@ -202,9 +202,11 @@ config declares: a new action appears, an edited one is revised, and deleting an
 or Solution from `solutions.json`) retires it. Until that publication lands, every action of the Org is refused
 with `catalog_pending`. If it stays refused, `workspace_status.publication.last_refusal_code` says why:
 
-- `selected_workspace_tree_unprovable` — the chain cannot prove the tree from its first commit. Fix: the
-  Org Owner runs `/cynap-push --baseline` once; the server assembles a byte-identical baseline commit of the
-  live tree, and the Owner approves it in the portal review pane. Never hand-build a commit that puts every
+- `selected_workspace_tree_unprovable` — the chain cannot prove the tree from its first commit. This
+  workspace needs a baseline before it can publish. Do not start one and do not ask the Owner for one. Cynap
+  has to approve it for this workspace first. Contact Cynap. After that approval, the Org Owner runs
+  `/cynap-push --baseline` once; the server assembles a byte-identical baseline commit of the live tree, and
+  the Owner approves it in the portal review pane. Never hand-build a commit that puts every
   file: only the server-assembled baseline is recognized. `--baseline` is the first checkpoint only; drift
   (`baseline_required`) has no operator repair yet: stop and hand off to platform on-call.
 - A claimed App install uses the `operator` seat and the exact readiness guard in
