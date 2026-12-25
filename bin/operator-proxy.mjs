@@ -104,6 +104,7 @@ export const IDEMPOTENT_TOOL_NAMES = new Set([
   'workspace_log',
   'workspace_receipts',
   'workspace_drift',
+  'connection_options_list',
   'journal_describe',
   'journal_query',
   'mcp_call_query',

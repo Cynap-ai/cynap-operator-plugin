@@ -314,8 +314,10 @@ const page = await ctx.tools.keyTool!.uptimerobot({ read: 'tags_list', params: {
 // { tool, read, account_id, rows, next, may_have_more }
 ```
 
-- The operator context lists every such tool this org may use, whether it is connected, and each read with its
-  parameters. Use only those names. A tool that is not listed does not exist.
+- The operator context prints in full only the tools this org has connected or an automation declares, at most
+  25, each read with its parameters. For any other tool, call `connection_options_list` with `search` set to its
+  name. An exact id, or a word that matches one such tool, returns its reads under `key_tool`. Search before you
+  say a tool does not exist, and use only the names you find there.
 - Declare each tool in `execution.allowed_tools` as `keyTool.<id>`, for example `"keyTool.uptimerobot"`. Add no
   host for it to `http_allowlist`. The handler never sees the key.
 - Every read is read-only. Leave out `read` to run the tool's first one.
