@@ -184,6 +184,27 @@ one, `mcp_call_query` shows the call with one of these codes:
 | `private_run_replay_unavailable` | retry | The server could not protect the write's replay record, so the write did not run. Run the action again. |
 | `private_run_guard_missing` | Cynap | The server could not withhold this run's output, so it ran no tool. Report it to Cynap. |
 
+### A private action that was refused
+
+A refused private action ends its caller's wait at once. The run shows `dispatch_failed` with one of these codes, and
+no other detail:
+
+| Code | Who acts | What to do next |
+|---|---|---|
+| `automation_disabled` | you | Enable the automation, push, and ask an Owner or an Admin to approve. |
+| `run_parameters_invalid` | you | The caller's input does not fit the action's parameters. Compare the call with `run_parameters`. |
+| `policy_invalid` | you | The call does not match the active action: it changed, or it was not called as an App action. Call it again as an App action. |
+| `approval_mismatch` | an Owner or an Admin | Approve the current commit again on the Changes page. |
+| `host_not_connected` | Owner | The Owner connects that integration in Integrations. |
+| `host_shape_invalid` | you | Repair `execution.http_allowlist`, push, and ask an Owner or an Admin to approve. |
+| `owner_suspended` | Owner | Runs are suspended for this workspace or automation. |
+| `credits_exhausted`, `billing_inactive` | Owner | The Owner opens Billing: the credits are used up, or there is no healthy subscription. If Billing is healthy, `billing_inactive` means the spend limit, which clears by itself. |
+| `browser_session_missing` | you | A login the automation declares does not work. Check that provider's connection. |
+| `private_result_requires_locked_org` | Cynap | The workspace is not on the locked network. Ask Cynap; do not retry. |
+| `build_unsupported` | Cynap | Private answers are off, or the action needs an image that has none. Ask Cynap. |
+| `capability_not_granted`, `release_halted` | Cynap | The grant is missing, or releases are paused. Ask Cynap; do not retry. |
+| `run_trust_unreadable`, `code_execution_unavailable`, `private_image_unavailable`, `private_run_not_started` | Cynap | A platform fault, already reported. The refused call is never retried: call the action again later. |
+
 ### Locked egress (`broker.egress_refused`)
 
 A locked Org's run reaches the outside world only through the broker, and only the exact hosts in

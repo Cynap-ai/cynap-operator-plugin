@@ -503,6 +503,11 @@ Any other tool in `execution.allowed_tools`, `http.*` included, refuses the comm
 config did not catch is refused with `private_run_tool_refused`. When a repeated `executeSql` returns a stored refusal,
 it holds the `code` and a fixed sentence, not the first text: branch on `code`.
 
+A private action needs a `locked` Org. On a legacy Org its activation, preview and every run are refused with
+`private_result_requires_locked_org`: ask Cynap to move the workspace, and do not retry. `workspace_status` shows the
+state: `canary_state: null` together with a non-null `admitted_modes` means legacy. `canary_state: null` alone can also
+mean a failed read.
+
 The Owner never sees the `summary` a private action returns: a finished run shows a generic line instead.
 
 ## Declare Automation Actions (what an Org member may invoke)

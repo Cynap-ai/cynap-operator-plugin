@@ -122,6 +122,7 @@ test('grant refusals explain the retry policy without attributing failure to the
   for (const [failureCode, remedy] of [
     ['capability_not_granted', /Retry after the founder grants the capability/],
     ['run_trust_unreadable', /Retry the preview/],
+    ['private_result_requires_locked_org', /needs the locked network.*Ask Cynap; do not retry/],
   ]) {
     const text = formatPreviewFailure(operatorEffectOutput({
       status: 'fail', failureCode, baselineOutcome: 'succeeded', operatorText: 'private detail',
