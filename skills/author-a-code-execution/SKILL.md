@@ -469,6 +469,17 @@ shipping).
    finalizing.
 8. Set `max_runtime_ms` realistically — `dispatch_mode` is fixed `async`.
 
+## Let the Owner start it from Claude or ChatGPT
+
+Off by default. Two keys in `config.json` turn it on, and the Owner approves them like any other change:
+
+- `outside_start: true` on the config lets the Owner start this automation from the Cynap App.
+- `outside: true` on an entry of `run_parameters` lets the App show and fill that input. Leave it out for anything that
+  redirects an output or overrides a recipient. A required input without it, and without a default, can only be given in
+  the portal, so the App will not start the automation.
+
+The App never starts an automation that can move money, change access, or that asks a person to confirm.
+
 ## Declare a freshness expectation
 
 A scheduled automation that can write should declare how much it must get done, so a schedule that

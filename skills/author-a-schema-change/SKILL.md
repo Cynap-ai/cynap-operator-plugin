@@ -67,6 +67,7 @@ export interface EntitySchema {
   color: string | null;
   system_prompt_additions: string | null;
   dedicated_table: string | null;
+  ai_apps?: 'hidden';       // keeps the whole type out of the Cynap App in Claude and ChatGPT
 }
 
 export interface EntitySchemaField {
@@ -76,6 +77,7 @@ export interface EntitySchemaField {
   description?: string;
   enum_values?: string[];   // required in practice when field_type === 'enum'
   unique_index?: boolean;
+  ai_apps?: 'hidden';       // keeps this field out of the Cynap App in Claude and ChatGPT
 }
 ```
 
