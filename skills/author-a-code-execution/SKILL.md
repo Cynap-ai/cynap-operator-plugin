@@ -310,13 +310,13 @@ Some tools need no HTTP code and no stored secret. The Owner pastes an API key o
 your handler reads through the platform:
 
 ```typescript
-const page = await ctx.tools.keyTool!.clickup({ read: 'workspaces_list', params: {} });
+const page = await ctx.tools.keyTool!.uptimerobot({ read: 'tags_list', params: {} });
 // { tool, read, account_id, rows, next, may_have_more }
 ```
 
 - The operator context lists every such tool this org may use, whether it is connected, and each read with its
   parameters. Use only those names. A tool that is not listed does not exist.
-- Declare each tool in `execution.allowed_tools` as `keyTool.<id>`, for example `"keyTool.clickup"`. Add no
+- Declare each tool in `execution.allowed_tools` as `keyTool.<id>`, for example `"keyTool.uptimerobot"`. Add no
   host for it to `http_allowlist`. The handler never sees the key.
 - Every read is read-only. Leave out `read` to run the tool's first one.
 - One call returns one page. While `may_have_more` is true and `next` is not null, call again with `next` as
