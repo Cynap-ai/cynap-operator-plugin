@@ -577,3 +577,13 @@ test('--auto: an acceptance whose answer was lost is found on the chain, not sen
     { auto: true, acceptFn: async () => { sent += 1; throw dropped('ECONNRESET'); } });
   assert.deepEqual([result.ok, sent], [true, 1]);
 });
+
+test('a stop on a live file edited by hand hands off and never advises a Retry', () => {
+  const ended = { code: 'activation_stopped', at_commit: 1, total: 1 };
+  const result = (reason) => describeResult({ ok: false, ...ended, reason, remaining: [B], commit_sha: B });
+  assert.match(result('needs_baseline'), /hand off to platform on-call/);
+  assert.doesNotMatch(result('needs_baseline'), /Retry on Changes/);
+  assert.match(result('step_failed'), /Retry on Changes/);
+  assert.match(describeEvent({ state: 'ended_before', ...ended, reason: 'needs_baseline' }), /hand off to platform on-call/);
+  assert.match(describeEvent({ state: 'ended_before', ...ended, reason: 'step_failed' }), /Retry it on Changes/);
+});

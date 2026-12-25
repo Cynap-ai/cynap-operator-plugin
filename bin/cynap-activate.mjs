@@ -97,6 +97,11 @@ const NOT_ACTIVATED_HINTS = {
   baseline_required: 'the live files this commit changes carry no provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.',
 };
 
+/** Stops a Retry on Changes meets again. Only these replace the retry advice. */
+const NO_RETRY_HINTS = {
+  needs_baseline: 'the live files this Change replaces were edited by hand or have no recorded baseline, so a Retry is refused until platform on-call repairs them. Adopting a live edit is not built yet: hand off to platform on-call.',
+};
+
 const short = (sha) => sha.slice(0, 7);
 
 const ABSENT_LINES = {
@@ -113,7 +118,7 @@ export function describeEvent(event) {
     case 'chain_frozen': return `the chain is frozen; still waiting. next: ${FROZEN_CHAIN_NEXT_STEP}`;
     case 'finishing': return `the approval ended, but commit ${event.commit} of ${event.total} had already started; finishing it`;
     case 'activating': return `${event.covers ? '' : 'an earlier approval is going live first: '}activating commit ${event.commit} of ${event.total}`;
-    case 'ended_before': return `an earlier approval ${describeEnd(event)}. Retry it on Changes, or approve again.`;
+    case 'ended_before': return `an earlier approval ${describeEnd(event)}. ${noRetryHint(event) ?? 'Retry it on Changes, or approve again.'}`;
     case 'first_commit_first': return `waiting: commit ${short(event.commit_sha)} is going live first, with no approval needed now`;
     case 'next_action_changed': return event.kind === 'handler_preview_required'
       ? `commit ${short(event.commit_sha)} needs a new preview; running it`
@@ -127,6 +132,8 @@ export function describeEvent(event) {
     default: return String(event.state);
   }
 }
+
+const noRetryHint = ({ reason }) => (Object.hasOwn(NO_RETRY_HINTS, reason ?? '') ? NO_RETRY_HINTS[reason] : null);
 
 function describeEnd({ code, at_commit: at, total, reason }) {
   return `${code === 'activation_expired' ? 'expired' : 'stopped'} at commit ${at} of ${total}${reason ? ` (${reason})` : ''}`;
@@ -144,7 +151,7 @@ export function describeResult(result) {
   }
   if (result.code === 'activation_stopped' || result.code === 'activation_expired') {
     return `cynap-activate: ${result.code}: ${describeEnd(result)}; still pending: ${result.remaining.map(short).join(', ')}\n` +
-      `next: /cynap-status says why. Fix that, then Retry on Changes${result.changes_url ? ` at ${result.changes_url}` : ''} and run /cynap-activate ${result.commit_sha}\n`;
+      (noRetryHint(result) ? `next: ${noRetryHint(result)}\n` : `next: /cynap-status says why. Fix that, then Retry on Changes${result.changes_url ? ` at ${result.changes_url}` : ''} and run /cynap-activate ${result.commit_sha}\n`);
   }
   if (result.code === 'not_activated') {
     const { kind } = result.next_action;

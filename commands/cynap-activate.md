@@ -112,6 +112,11 @@ A commit may change only one channel binding file (`binding_change_not_single`),
 activation finishes in the background, such as `solutions.json` or an automation (`binding_change_not_alone` names
 them). Activate those first, then the binding on its own.
 
+`context_doc_owner_review_required` means the commit creates, changes, deletes or renames a `context/*.md` document
+that Cynap already serves from its own copy, so the edit would not reach every reader. The Owner makes the edit in Business
+Knowledge in the portal. If the commit was already accepted, run `/cynap-pull`, discard it (that drops every commit
+behind it too), leave the listed files out, and push the rest again.
+
 ## `baseline_required`
 
 When `next_action.kind` is `baseline_required`, the live files this commit changes carry no
