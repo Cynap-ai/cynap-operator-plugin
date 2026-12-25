@@ -165,6 +165,14 @@ Use the reason returned by the platform; table order does not select admission. 
 whose actor is the Owner is an expected state, not a fault: tell the Owner
 exactly what to do and stop.
 
+### Automation Action runs
+
+An automation that declares Automation Actions starts only through its action.
+
+| Reason | Who acts | What to do next |
+|---|---|---|
+| `action_context_required` | you | Nothing ran: the automation was started directly. Call the action instead of the automation. To test the handler, run a preview. |
+
 ### A private action that lost a tool
 
 A private action (`execution.result_policy: "private_result"`) may use only a short list of tools. When it lost

@@ -21,4 +21,6 @@ Exit codes: 0 finished or drained, 1 a run failed or a call was refused, 3 the d
 
 If evidence reports “handler result withheld by policy,” drain stops with exit 3 without another trigger. The receipt carries no deferred count. Terminal status still comes from the run record.
 
+If the call is refused with `action_context_required`, the automation declares Automation Actions. It never starts directly: call the action instead. To test the handler, run a preview (`/cynap-preview`), which still works.
+
 This is a live run on the connected org, like the portal Run button. A handler that writes does write; `--until-drained` repeats it. Use it on `cynap-e2e` first when the handler is new.
