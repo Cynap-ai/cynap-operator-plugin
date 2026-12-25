@@ -11,6 +11,7 @@ import { runActivation } from '../lib/activation-run-client.mjs';
 import { ACTIVATE_GRANT_PATH, CONTROL_FILE, CONTROL_HEADER } from './operator-proxy.mjs';
 import { runPreview } from './cynap-preview.mjs';
 import { describeReady } from '../lib/activation-readiness.mjs';
+import { channelLines } from '../lib/channel-lines.mjs';
 import { describeOwnerOnly, formatPreviewFailure, formatRefusal, FROZEN_CHAIN_NEXT_STEP, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
 import { resolveOrgSlug } from '../lib/workspace-sync.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
@@ -131,11 +132,11 @@ function describeEnd({ code, at_commit: at, total, reason }) {
   return `${code === 'activation_expired' ? 'expired' : 'stopped'} at commit ${at} of ${total}${reason ? ` (${reason})` : ''}`;
 }
 
-/** The last lines of a run. Only a live commit reads as success. */
+/** The last lines of a run. Only a live commit reads as success, and never alone while a website chat or mailbox is not on. */
 export function describeResult(result) {
   if (result.ok === true) {
     const ready = result.ready && result.ready !== 'unknown' ? `\n${describeReady(result.ready)}` : '';
-    return `${result.already_live ? 'already live' : 'live'}: commit ${short(result.commit_sha)}${ready}\n`;
+    return `${result.already_live ? 'already live' : 'live'}: commit ${short(result.commit_sha)}${ready}\n${channelLines(result.channels).map((line) => `${line}\n`).join('')}`;
   }
   if (result.read_failed === true) {
     return `cynap-activate: ${result.code}: ${result.failure_message ?? 'the platform could not be read'}\n` +
@@ -143,7 +144,7 @@ export function describeResult(result) {
   }
   if (result.code === 'activation_stopped' || result.code === 'activation_expired') {
     return `cynap-activate: ${result.code}: ${describeEnd(result)}; still pending: ${result.remaining.map(short).join(', ')}\n` +
-      `next: Retry on Changes${result.changes_url ? ` at ${result.changes_url}` : ''}, then /cynap-activate ${result.commit_sha}\n`;
+      `next: /cynap-status says why. Fix that, then Retry on Changes${result.changes_url ? ` at ${result.changes_url}` : ''} and run /cynap-activate ${result.commit_sha}\n`;
   }
   if (result.code === 'not_activated') {
     const { kind } = result.next_action;

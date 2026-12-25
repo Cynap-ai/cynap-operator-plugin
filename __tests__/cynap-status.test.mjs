@@ -127,3 +127,24 @@ test('status labels the manifest digest as config-only after a handler-only acti
   assert.match(output, new RegExp(`config digest: ${'f'.repeat(64)} \\(config files only; handler code is not in it\\)`));
   assert.doesNotMatch(output, /live digest/);
 });
+
+test('the last failure prints its message under its code, with control characters removed', () => {
+  const output = formatStatus({ ok: true, org: 'cynap-e2e', workspace: { root: '/w' }, proxies: [],
+    platform: { ok: true, accepted_tip: SHA, base_ref: { kind: 'commit', value: SHA }, chain: [], pending: [], channels: [],
+      last_failure: { code: 'webchat_provisioning_failed', message: 'Nothing went live.\u001b[2J An Owner verifies the domain.' } } });
+  assert.match(output, /last failure: webchat_provisioning_failed\n {2}Nothing went live\..*An Owner verifies the domain\./);
+  assert.ok(!output.includes('\u001b'));
+});
+
+test('a live commit whose channel is not on never reads as only succeeded', () => {
+  const read = (channels) => formatStatus({ ok: true, org: 'cynap-e2e', workspace: { root: '/w' }, proxies: [], commit: SHA,
+    platform: { ok: true, accepted_tip: SHA, base_ref: { kind: 'commit', value: SHA }, readiness: { commit_sha: SHA, state: 'yes' }, chain: [], pending: [], channels } });
+  const on = { channel: 'webchat', bot_slug: 'site-chat', state: 'on', reason: null, remedy: null };
+  const off = { channel: 'email', bot_slug: 'front-desk', state: 'not_set_up', reason: 'solution_not_wired', remedy: 'Commit the binding again with any byte changed.' };
+  assert.match(read([on]), /succeeded \(live commit; native readiness yes\)\n/);
+  assert.doesNotMatch(read([on]), /website chat/);
+  assert.match(read([on, off]), /mailbox front-desk: not set up \(solution_not_wired\)\n {2}next: Commit the binding again/);
+  assert.match(read([on, off]), /succeeded \(.*\), but see the website chat and mailbox lines above/);
+  assert.match(read([{ ...on, state: 'still_on', reason: 'x', remedy: 'y' }]), /website chat site-chat: removed, but still on/);
+  assert.match(read(null), /channels: could not be read[\s\S]*succeeded \(.*\), but see/);
+});

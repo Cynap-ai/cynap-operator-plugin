@@ -120,8 +120,8 @@ Read this before editing a pulled org tree. Each row names the SDK path kind;
 | `communication-bots` | `communication/bots.json` | activate | activate | activate |
 | `communication-flow` | `communication/flows/*/flow.json` | activate | activate | activate |
 | `communication-sender-bindings` | `communication/sender-bindings.json` | activate | activate | activate |
-| `communication-webchat-binding` | `communication/webchat/*.json` | activate | activate | activate |
-| `communication-email-binding` | `communication/email/*.json` | activate | activate | activate |
+| `communication-webchat-binding` | `communication/webchat/*.json` | activate⁶ | activate⁶ | activate⁶ |
+| `communication-email-binding` | `communication/email/*.json` | activate⁶ | activate⁶ | activate⁶ |
 | `portal-config` | `portal/config.json` | activate | activate | activate |
 | `integration-provider` | `integrations/providers/*.json` | activate | activate | activate |
 | `analytics-metric` | `analytics/metrics/**/*.yaml` | activate | activate | activate |
@@ -153,6 +153,8 @@ a newly created suite can accompany them. See `/cynap-checks`.
 `author-a-surface`.
 ⁵ `reconcile` means push, then, when the next action reports `baseline_required`
 for unstamped live files, stop and hand off to platform on-call.
+⁶ One binding file per commit, and not beside `solutions.json`, automations, `.json` files under `context/` or
+other files whose activation finishes in the background. Activate those first, then the binding on its own.
 
 ## Links
 

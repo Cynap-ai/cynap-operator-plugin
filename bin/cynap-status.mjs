@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describeReady, readinessOf } from '../lib/activation-readiness.mjs';
+import { channelLines } from '../lib/channel-lines.mjs';
 import { probeProxyHealth, stablePortForSlug } from '../lib/connect.mjs';
+import { cleanText } from '../lib/effect-disclosure.mjs';
 import { formatNextAction, formatRefusal, FROZEN_CHAIN_NEXT_STEP, PLUGIN_OUTDATED_EXIT_CODE } from '../lib/format-refusal.mjs';
 import { assertConnectedOrg, mcpCall, readState, resolveOrgSlug, resolveWorkspaceDir, STATE_REL_PATH } from '../lib/workspace-sync.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
@@ -72,11 +74,16 @@ export function formatStatus(result) {
   lines.push(`live commit: ${liveCommit ?? (s.base_ref ? 'none (no commit activated yet)' : 'unknown')}`);
   lines.push(liveCommit ? describeReady(readinessOf(s, liveCommit)) : 'ready: unknown');
   if (s.accepted_tip && s.accepted_tip !== liveCommit) lines.push(`tip ${s.accepted_tip}: accepted, not activated`);
+  const notOn = channelLines(s.channels);
+  lines.push(...notOn);
   // The digest hashes classified config files only; a handler-code activation leaves it unchanged,
   // so it never stands in for what is serving. The live commit above is that.
   lines.push(`config digest: ${s.live_digest ?? 'none'} (config files only; handler code is not in it)`);
   if (s.deployment_state === 'degraded') lines.push('live deployment identity could not be read reliably; inspect the platform before activation');
-  if (s.last_failure) lines.push(`last failure: ${s.last_failure.code ?? s.last_failure.reason ?? JSON.stringify(s.last_failure)}`);
+  if (s.last_failure) {
+    lines.push(`last failure: ${s.last_failure.code ?? s.last_failure.reason ?? JSON.stringify(s.last_failure)}`);
+    if (typeof s.last_failure.message === 'string') lines.push(`  ${cleanText(s.last_failure.message, 1000)}`);
+  }
   if (s.frozen) lines.push(`chain frozen: recovery currently needs a platform admin.\n  next: ${FROZEN_CHAIN_NEXT_STEP}`);
   const chain = Array.isArray(s.chain) ? s.chain : [];
   if (result.commit) {
@@ -85,7 +92,7 @@ export function formatStatus(result) {
     const activation = Array.isArray(s.pending) ? s.pending.find((item) => item.commit_sha === target) : null;
     const ready = readinessOf(s, target);
     if (liveCommit === target && ready === 'yes') {
-      lines.push(`activation ${target}: succeeded (live commit; native readiness yes)`);
+      lines.push(`activation ${target}: succeeded (live commit; native readiness yes)${notOn.length > 0 ? ', but see the website chat and mailbox lines above' : ''}`);
     } else if (entry || activation) {
       lines.push(`activation ${target}: ${activation?.state ?? 'pending; native activation detail unavailable'}`);
       if (activation?.failure_code) lines.push(`  failure: ${activation.failure_code}`);

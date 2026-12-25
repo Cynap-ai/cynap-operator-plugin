@@ -110,7 +110,9 @@ export interface EntitySchemaField {
 
 4. **Adding a field to a dedicated table is conditional.** Only the admitted
    additive set can add a physical column. Inspect the plan and the Changes page;
-   a column or registry mismatch refuses with `schema_state_diverged`.
+   a database that does not match the live schema refuses with
+   `schema_state_diverged`. No commit fixes that; hand off to platform on-call.
+   A change that is already live refuses with `schema_already_live`: discard the commit.
 
 5. **Use `getSchemaRegistry()` / `resolveTableForType()` — never hardcode
    `'entities'` as a table name** in any downstream authoring (handler,

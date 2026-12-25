@@ -166,10 +166,22 @@ test('an outdated plugin never reads as a discarded commit', async () => {
   assert.equal(result.ok, true);
 });
 
+test('a live commit whose website chat is not on prints it, and --json carries it', async () => {
+  const off = { channel: 'webchat', bot_slug: 'site-chat', state: 'not_set_up', reason: 'setup_interrupted', remedy: 'Commit the binding again with any byte changed.' };
+  const mail = { channel: 'email', bot_slug: 'front-desk', state: 'on', reason: null, remedy: null };
+  const { result } = await run([statusOf(), statusOf(), { ...bothLive(), channels: [off, mail] }]);
+  assert.deepEqual([result.ok, result.channels], [true, [off, mail]]);
+  assert.match(describeResult(result),
+    /^live: commit b+[\s\S]*\nwebsite chat site-chat: not set up \(setup_interrupted\)\n {2}next: Commit the binding again with any byte changed\.\n$/);
+  assert.doesNotMatch(describeResult({ ...result, channels: [mail] }), /mailbox|website chat/);
+  assert.match(describeResult({ ...result, channels: null }), /channels: could not be read/);
+});
+
 test('a free-text stop reason never prints', async () => {
   const { result } = await run([statusOf(), statusOf(), statusOf({ activation_grant: grant('stopped', { stopped_reason: 'Error: secret path /x' }) })]);
   assert.equal(result.code, 'activation_stopped');
   assert.doesNotMatch(JSON.stringify(result), /secret/);
+  assert.match(describeResult(result), /next: \/cynap-status says why\./);
 });
 
 test('a shorter grant is followed, and the wait goes on for the asked commit', async () => {

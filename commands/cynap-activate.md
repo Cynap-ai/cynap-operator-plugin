@@ -100,11 +100,17 @@ same commit as a runtime change. Ship the check change separately.
 assertion in the pending suite; add coverage and make a new commit. For a deleted
 path, the covering assertion needs `"allow_absent": true`.
 
-A commit that changes `communication/webchat/<bot-slug>.json` also installs the website chat. The result lists
-`webchat_installations`; once the route is active each entry carries the one-line `snippet` to hand the customer
-(see the `install-website-chat` skill). `webchat_provisioning_failed` means the files are live but the install
-did not finish: re-run the same activation to resume. A commit may change only one channel binding file,
-`communication/webchat/*.json` or `communication/email/*.json` (`binding_change_not_single`).
+A commit that changes `communication/webchat/<bot-slug>.json` or `communication/email/<bot-slug>.json` also sets up
+that website chat or mailbox (see the `install-website-chat` skill). After `live: commit <sha>`, the command prints
+every website chat or mailbox that is not on, with the reason and the next step, and `channels` holds the same rows
+under `--json`. No such line means all of them are on.
+
+`webchat_provisioning_failed` or `email_provisioning_failed` means nothing went live. `/cynap-status` prints the
+reason and the fix under `last failure`; then activate the same commit again, unless it asks for a new one.
+`channel_setup_unavailable` means Cynap could not check: try again in a few minutes.
+A commit may change only one channel binding file (`binding_change_not_single`), and not beside files whose
+activation finishes in the background, such as `solutions.json` or an automation (`binding_change_not_alone` names
+them). Activate those first, then the binding on its own.
 
 ## `baseline_required`
 

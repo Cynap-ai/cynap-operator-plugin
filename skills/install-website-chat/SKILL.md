@@ -5,11 +5,13 @@ description: Put a customer's website chat widget live — author the webchat bo
 
 # install-website-chat — Website chat, from config to a pasted snippet
 
-Use this when a customer wants the chat widget on their own website. The widget is configuration: three files
-you commit, one Owner approval, and one line the customer pastes into their site. There is no form to fill in
+Use this when a customer wants the chat widget on their own website. The widget is configuration: two
+commits, an Owner approval for each, and one line the customer pastes into their site. There is no form to fill in
 and no SQL to run.
 
-## 1. Author three files
+## 1. Author the files
+
+The first commit holds the bot, its flow and its Solution. The second holds the binding file alone.
 
 1. **The bot**, in `communication/bots.json`: `channel: "webchat"`, `conversation_mode: "native"`,
    `audience: "external"`, a `conversation_config_generation`, and an `entry_flow_id`.
@@ -29,8 +31,8 @@ and no SQL to run.
 }
 ```
 
-The Solution that owns the bot must list the bot's slug under `bots` in `solutions.json`. Without that the
-installation is created but stays off and the activation says why.
+The Solution that owns the bot must list the bot's slug under `bots` in `solutions.json`, and be live before you
+activate the binding. Without that the binding commit is refused and nothing goes live.
 
 ### Presentation tokens
 
@@ -86,20 +88,32 @@ unknown key is refused when you push, with the token named.
 
 ## 3. Push and activate
 
-Push the three files in one commit, then run `/cynap-activate <sha>`. The Owner's approval of that
-commit on the Changes page is the only consent needed. A commit may change one `communication/webchat/*.json` file at a time.
+1. Push the bot, the flow and `solutions.json` in one commit, and run `/cynap-activate <sha>`.
+2. Push `communication/webchat/<bot-slug>.json` in a commit of its own, and run `/cynap-activate <sha>`.
+3. Run `/cynap-status`. The chat is on when no line says otherwise.
 
-The activation result lists `webchat_installations`. When `route_state` is `active` it carries the `snippet`.
-When it is `pending`, `receipt_reason` names what is missing (for example `solution_not_wired`); fix that in a new
-commit. Deleting the binding file and activating turns the chat off: an open chat then shows "This chat is no
+The Owner's approval of each commit on the Changes page is the only consent needed. A binding file beside
+a file whose activation finishes in the background (`solutions.json`, automations and their handlers, `.json` files
+under `context/`, analytics, operations conditions, AI settings) is refused with `binding_change_not_alone`, which
+names those files. A commit may change one channel binding file at a time.
+
+Before anything goes live, the activation checks the website's domain and the Solution. A refusal
+(`webchat_provisioning_failed`) leaves everything as it was. `/cynap-status` prints the reason and the fix under
+`last failure`; then activate the same commit again, unless it asks for a new one.
+
+If the commit went live but the chat is not on, `/cynap-activate` and `/cynap-status` print the chat with its state,
+the reason and what to do:
+
+- `not set up`: the chat is not on.
+- `on, but not with the live settings`: the chat is on with its earlier look, websites, bot or flow. A change to the
+  bot or its flow after the binding also reads this way until you commit the binding again.
+- `removed, but still on`: you removed the chat, and it still answers.
+
+To try again, commit the binding file with any byte changed. Pushing the same bytes does nothing. For a removed chat
+that is still on, commit the binding again, then delete it again.
+
+Deleting the binding file and activating turns the chat off: an open chat then shows "This chat is no
 longer available." and takes no more messages. The installation id is never reused.
-
-The result also carries `installation_generation` and `presentation_digest`. A generation that went up names
-the commit that interrupted open chats.
-
-> **Use a commit that changes only the binding file.** A commit that also touches `solutions.json` does not
-> apply the binding change today (a known platform gap): the activation succeeds and the widget keeps its old look
-> and origins.
 
 ## 4. Hand the customer the snippet
 
@@ -107,7 +121,8 @@ the commit that interrupted open chats.
 <script async src="https://<widget-host>/v1/loader.js" data-widget-id="wcw_<id>"></script>
 ```
 
-The id is public; it is not a secret. Give the customer the exact snippet from the activation result.
+The id is public; it is not a secret. No command prints the snippet: the Owner copies the exact line from the
+website chat card under Integrations in the portal, which shows it once the chat is on.
 
 **Direct paste (default).** Paste the line before `</body>` on every page that should show the chat. A site
 builder's "custom code, footer" or "before body end" field is the same thing. Placing it in `<head>` also works.
