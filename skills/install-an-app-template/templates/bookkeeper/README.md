@@ -60,13 +60,20 @@ the App is installed but refuses `not_ready`. That is a correct state, not a fai
 | `bookkeeper-documents-write` | `create_quote` | `bookkeeper_create_quote` | reversible_write |
 | `bookkeeper-documents-write` | `create_payment_request` | `bookkeeper_create_payment_request` | reversible_write |
 
+**Every save waits for the Owner.** Both writes declare `decision_deadline_hours: 72`. The Owner opens a card that
+shows every argument, approves it, and the write runs once with exactly those arguments. An approval after 72 hours
+is refused. `create_payment_request` requires `counterparty_name` and `payment_destination`, and `counterparty_email`
+when the quote has one, so the card shows who is billed and where the money goes. Copy all three from the preview's
+plan. The write returns only `outcome` and `document_id`: read the document with `get_document`.
+
 Reads and writes live in two automations because a read action needs every `allowed_tools`
 entry of its automation to classify read.
 
 **`check_ready` is Preview-only.** Each handler's committed `preview-input.json` calls
-`check_ready`. It is in no `mcp_exposure.actions`, so it has no public tool. Both configs set
-`execution.result_policy: private_result`, so generic manual dispatch refuses and only an
-isolated candidate Preview reaches it. The read check proves the document lookup returns zero
+`check_ready`. It is in no `mcp_exposure.actions`, so it has no public tool. An automation that
+declares actions refuses every direct start, so only an isolated candidate Preview reaches it.
+The read config also sets `execution.result_policy: private_result`. The write config must not:
+a private action cannot wait for an approval. The read check proves the document lookup returns zero
 rows for a fixed probe id. The write check also resolves the `commercial_document` table through
 the schema registry and refuses unless every written column exists. Neither writes anything.
 
@@ -78,7 +85,9 @@ the schema registry and refuses unless every written column exists. Neither writ
   is capped at 1,000,000 major units.
 - Preview returns the normalized plan and `plan_digest`. Commit recomputes it and refuses
   `digest_mismatch` on any difference.
-- An input `payment_destination` that differs from the profile refuses `destination_mismatch`.
+- An input `payment_destination` that differs from the profile refuses `destination_mismatch`. On a
+  payment request, a billed name or email that differs from the quote's refuses `counterparty_mismatch`.
+  Both refuse before anything is written.
   The document the Owner saves in the editor wins; an operator-pushed `.json` is read only
   without one.
 - `operation_key` is persisted with a unique index. Same key and same plan replays the first
@@ -101,3 +110,17 @@ keeps it out of its own log messages.
 There is no automatic upgrade. Running a newer template against an installed Org gives
 `merge_conflict` and writes nothing. A fix reaches an installed Org as an ordinary operator
 change under a new Request. Proofs: `proofs/bookkeeper/`.
+
+### Upgrading an installed Bookkeeper
+
+An install from before the approval card answers `action_unavailable` when someone calls
+`bookkeeper_create_quote`, because its write config still sets `result_policy: private_result`. Fix it
+with three changes under one new Request, in this order. Each one goes live before the next, because
+the platform refuses a change to a check together with the code it checks (`gate_change_not_alone`).
+
+1. In `checks/bookkeeper-documents-write.check.json`, remove only the assertion on `$.execution.result_policy`.
+2. Replace `handler.ts` and `config.json` of `bookkeeper-documents-write` with this template's.
+3. Replace `checks/bookkeeper-documents-write.check.json` with this template's.
+
+Then compare the live handler hash with the template's before the Owner grants the right to approve.
+The read automation does not change.

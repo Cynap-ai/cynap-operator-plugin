@@ -172,6 +172,11 @@ An automation that declares Automation Actions starts only through its action.
 | Reason | Who acts | What to do next |
 |---|---|---|
 | `action_context_required` | you | Nothing ran: the automation was started directly. Call the action instead of the automation. To test the handler, run a preview. |
+| `effect_not_current` | the person who asked | Nothing ran: something was published, paused or cancelled after the approval. Ask again and approve the new card. |
+| `handler_changed` | the person who asked | Nothing ran: the handler changed after the approval. Ask again and approve the new card. |
+| `launch_closed` | the person who asked | Nothing ran: the start came too late and the save was already recorded as not run. Ask again. |
+| `relaunch_refused` | the Owner | This run started a second time and was stopped, but the first start may have saved. Do not ask again. The Owner checks the record and settles it on the card. |
+| `outcome_unknown` | the Owner | The run ended and nothing proves that it saved or did not. Do not ask again. The Owner checks the record and settles it on the card. |
 
 ### A private action that lost a tool
 

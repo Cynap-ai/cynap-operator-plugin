@@ -559,6 +559,16 @@ declares `effect: { automation, key }`: the child automation whose green run pro
 - **The effect handler acts only on `trigger_data.caller.effect.key_item`.** The platform stamps
   `caller.effect = { effect_ref, key_item }` on an admitted child. Refuse a run that carries no `caller.effect`, and
   read every amount from current state (write it with a field-scoped CAS), never from the root's `trigger_data`.
+- **A `reversible_write` without `plan` is its own effect.** The approved run is the handler's own run. Read the
+  approved arguments from `ctx.input.args`, and make the handler idempotent on its operation key: the same key and input
+  return the first result and write nothing. The automation cannot carry a schedule or webhook trigger.
+- **On an installed App (`app_id` set), every `reversible_write` waits for an Owner's card**, whatever autonomy says.
+  `money` and `irreversible_write` are refused there. In an ordinary Solution the Owner may choose `standing`.
+- **An App write must:** declare `decision_deadline_hours`, or every call is refused; set no `execution.result_policy`,
+  because a private action cannot wait for an approval; and return only an outcome and ids.
+- **Keep customer details out of everything a write returns, prints, logs or puts in an error.** Its run is logged like
+  any other. Cynap checks the logs of the Apps it releases. It does not check an action you write for one customer.
+- **`args_digest` is reserved.** A `money` action may not use it as its `effect.key`.
 - `role_templates[]` (`key`, `label`, `actions`, optional `suggested_autonomy`) name this automation's own actions.
 - `trigger_data.caller` is written by the platform on every action run. Never read an identity from input and never
   write `caller` yourself.

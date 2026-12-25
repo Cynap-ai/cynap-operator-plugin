@@ -3,6 +3,7 @@
  * Each commit recomputes the plan from its input and the Owner-confirmed business profile and refuses
  * unless the digest equals the previewed one. Writes are field-scoped and compare-and-set guarded through
  * knowledge.executeSql on typed_commercial_document only. No tax document, no provider reach.
+ * The run is logged like any other, so it returns an outcome and a document id only, never document content.
  */
 import { createHash } from 'node:crypto';
 import type { CynapContext } from '@cynap/sdk';
@@ -596,7 +597,7 @@ function replayOrRefuse(prior: Row, kind: DocKind, id: string, digest: string): 
   ) {
     refuse('operation_key_conflict');
   }
-  return { outcome: 'replayed', document_id: id, document: present(prior) };
+  return { outcome: 'replayed', document_id: id };
 }
 
 /** Schema columns every write names; the CAS claim needs payment_request_id. */
@@ -625,15 +626,14 @@ async function resolveDocumentTable(ctx: CynapContext): Promise<string> {
 const READY_PROBE_ID = documentId('quote', 'cynap-template-readiness-probe');
 
 /**
- * Candidate-only readiness, called by the committed preview-input.json. No public
- * action names it, and the platform admits this private_result config on a manual trigger only inside
- * a candidate Preview. It resolves the write route, looks up the fixed id through it and writes nothing.
+ * Candidate-only readiness, called by the committed preview-input.json. No public action names it, and the
+ * platform starts an automation that declares actions by hand only inside a candidate Preview. It resolves the write route, looks up the fixed id through it and writes nothing.
  */
 async function checkWriteReady(ctx: CynapContext): Promise<Row> {
   await resolveDocumentTable(ctx);
   const rows = await findRows(ctx, { id: READY_PROBE_ID }, 2);
   if (rows.length !== 0) refuse('not_ready');
-  return { outcome: 'ready', ready: true };
+  return { outcome: 'ready' };
 }
 
 async function insertDocument(ctx: CynapContext, record: Readonly<Record<string, Cell>>): Promise<number> {
@@ -646,7 +646,7 @@ async function insertDocument(ctx: CynapContext, record: Readonly<Record<string,
 async function commitDocument(ctx: CynapContext, kind: DocKind, key: string, digest: string, record: Readonly<Record<string, Cell>>): Promise<Row> {
   const id = documentId(kind, key);
   const affected = await insertDocument(ctx, record);
-  if (affected === 1) return { outcome: 'created', document_id: id, document: present(record) };
+  if (affected === 1) return { outcome: 'created', document_id: id };
   if (affected !== 0) refuse('write_unconfirmed');
   const raced = await findByOperationKey(ctx, key);
   if (!raced) refuse('write_not_applied');
@@ -676,8 +676,17 @@ async function createQuote(ctx: CynapContext, args: unknown): Promise<Row> {
   return commitDocument(ctx, 'quote', key, digest, documentRecord('quote', key, digest, plan, new Date()));
 }
 
+/**
+ * Who is billed and where the money goes are arguments, so the Owner approves them. The quote and the profile stay
+ * the source of the record: the arguments are only compared, before anything is written.
+ */
 async function createPaymentRequest(ctx: CynapContext, args: unknown): Promise<Row> {
-  const { key, plan, digest, claimed } = await preparePlan(ctx, 'payment_request', args, true);
+  const { counterparty_name, counterparty_email, ...input } = object(args, 'invalid_input');
+  const name = text(counterparty_name, 120, true);
+  const email = text(counterparty_email, 254, false);
+  text(input.payment_destination, 500, true);
+  const { key, plan, digest, claimed } = await preparePlan(ctx, 'payment_request', input, true);
+  if (name !== planText(plan, 'counterparty_name') || email !== planText(plan, 'counterparty_email')) refuse('counterparty_mismatch');
   const id = documentId('payment_request', key);
   const prior = await findByOperationKey(ctx, key);
   if (prior) return replayOrRefuse(prior, 'payment_request', id, digest);

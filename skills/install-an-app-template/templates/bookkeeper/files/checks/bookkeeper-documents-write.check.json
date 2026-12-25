@@ -1,6 +1,6 @@
 {
   "id": "bookkeeper-documents-write",
-  "description": "The bookkeeper-documents-write handler config: its id, its one manual trigger and its private result policy.",
+  "description": "The bookkeeper-documents-write handler config: its id, its one manual trigger and no private result policy, which would stop every save.",
   "assertions": [
     {
       "op": "json_path_equals",
@@ -15,10 +15,9 @@
       "equals": "code_execution"
     },
     {
-      "op": "json_path_equals",
+      "op": "json_path_absent",
       "file": "automations/handlers/bookkeeper-documents-write/config.json",
-      "path": "$.execution.result_policy",
-      "equals": "private_result"
+      "path": "$.execution.result_policy"
     },
     {
       "op": "json_array_length",

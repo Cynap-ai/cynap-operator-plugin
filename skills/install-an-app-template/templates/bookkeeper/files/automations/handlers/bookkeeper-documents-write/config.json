@@ -21,8 +21,7 @@
       "get_context",
       "knowledge_entity_schema"
     ],
-    "capabilities": [],
-    "result_policy": "private_result"
+    "capabilities": []
   },
   "mcp_exposure": {
     "mode": "unbundled",
@@ -141,12 +140,13 @@
               "description": "The plan_digest returned by the matching preview action."
             }
           }
-        }
+        },
+        "decision_deadline_hours": 72
       },
       {
         "id": "create_payment_request",
         "tool_name": "bookkeeper_create_payment_request",
-        "description": "Effect: creates one payment request record for one quote this App created, and marks the quote as requested. Refuses a missing or foreign quote, a second request for the same quote, an amount above the quote total and a currency other than the quote's. Requires the plan_digest from preview_payment_request. The same operation_key with the same input returns the first request. Limits: allowlisted currencies only, positive whole minor-unit amounts, at most 30 lines, total at most 1,000,000 major units. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"payreq-spring-alpha\",\"quote_id\":\"bk_q_abcdefabcdefabcdefabcdef\",\"amount_minor\":60000,\"currency\":\"ILS\",\"plan_digest\":\"<64 hex from preview_payment_request>\"}",
+        "description": "Effect: creates one payment request record for one quote this App created, and marks the quote as requested. Requires counterparty_name, payment_destination and plan_digest exactly as preview_payment_request returned them, and counterparty_email when the plan has one. Refuses a missing or foreign quote, a second request for the same quote, an amount above the quote total and a currency other than the quote's. The same operation_key with the same input returns the first request. Not a tax document: never a tax invoice or a receipt, no provider is contacted and no money moves. Example: {\"operation_key\":\"payreq-spring-alpha\",\"quote_id\":\"bk_q_abcdefabcdefabcdefabcdef\",\"counterparty_name\":\"Dana Cohen\",\"payment_destination\":\"Bank transfer to account 12-345\",\"amount_minor\":60000,\"currency\":\"ILS\",\"plan_digest\":\"<64 hex from preview_payment_request>\"}",
         "risk": "reversible_write",
         "handler_action": "create_payment_request",
         "reaches": [
@@ -163,6 +163,8 @@
           "required": [
             "operation_key",
             "quote_id",
+            "counterparty_name",
+            "payment_destination",
             "amount_minor",
             "currency",
             "plan_digest"
@@ -179,6 +181,23 @@
               "minLength": 1,
               "maxLength": 64,
               "description": "The id of a quote this App created."
+            },
+            "counterparty_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Who is billed: the counterparty_name in the preview's plan. It must equal the quote's, otherwise the call is refused."
+            },
+            "counterparty_email": {
+              "type": "string",
+              "maxLength": 254,
+              "description": "The counterparty_email in the preview's plan. Required when the quote has one; leave it out when it is null."
+            },
+            "payment_destination": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "Where the money goes: the payment_destination in the preview's plan. It must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused."
             },
             "amount_minor": {
               "type": "integer",
@@ -207,11 +226,6 @@
               "type": "string",
               "maxLength": 1000
             },
-            "payment_destination": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "Optional. If given it must equal the payment instructions in the Owner-confirmed business profile, otherwise the call is refused. Never used as the destination."
-            },
             "plan_digest": {
               "type": "string",
               "minLength": 64,
@@ -219,7 +233,8 @@
               "description": "The plan_digest returned by the matching preview action."
             }
           }
-        }
+        },
+        "decision_deadline_hours": 72
       }
     ]
   },
