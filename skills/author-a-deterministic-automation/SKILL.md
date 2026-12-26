@@ -227,6 +227,9 @@ in any org's committed config. For a real **`land`**-step example (note:
 its `execution.steps[0]` is `{ "land": { "source": "superchat.contacts",
 "event_id_path": "_webhook_event_id", "event_type_path": "event" } }`.
 
+Landed events have no order and can arrive late. If another automation applies them to records, read "Outside events
+have no order, and can arrive late" in `platform-invariants` first: an older event must not overwrite a newer one.
+
 ## Started by an outside tool
 
 To start this automation from a form tool, a payment provider or the customer's own system, declare a custom webhook

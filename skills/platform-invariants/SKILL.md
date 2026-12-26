@@ -136,6 +136,17 @@ leaving it out of scope entirely.
 | **The org's data model** (the org database) | Business knowledge + lifecycle events: entities, observations, context_documents, entity_schemas, pipeline stages, enrichment. Business-level communication events as entity fields. | Platform plumbing, auth sessions, run-runtime instance state, webhook identity pairing |
 | **Platform-owned internals** (NOT something you author into) | Platform operational state: users, orgs, billing, integration creds, run-runtime instances, webhook→identity resolution, automation run metadata | Business knowledge or business lifecycle events, even ones with a `message_id` |
 
+## Outside events have no order, and can arrive late
+
+Events from a connected tool or a custom webhook wait in a queue and are processed several at a time.
+
+- **No order is promised.** Two updates for the same contact can be processed in either order.
+- **A late retry is possible.** An event that failed is tried again, minutes later, and a person can replay it days later.
+
+So an automation that applies stored events to a record must compare the event's own date with the date already on the record, and skip an event that is older. The order in which events were stored is not enough.
+
+A run that is missing from the webhook routing evidence does not prove that nothing was sent: that evidence is best-effort and can fail in the same outage. And a run that says `failure` can still have its event stored, because a landing is retried after its run ended.
+
 ## Do not add customer-specific shapes or code to platform types
 
 - **Platform types stay shape-agnostic.** Platform types (`UserIdentity`,
