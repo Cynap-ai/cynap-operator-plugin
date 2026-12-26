@@ -218,6 +218,9 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
   platform.
 - `selected_workspace_commit_operations_unavailable` / `selected_workspace_head_commit_not_in_ancestry` /
   `selected_workspace_ancestry_too_long` — the commit history cannot be replayed; escalate to the platform.
+- `selected_workspace_chain_read_timeout` / `selected_workspace_publication_interrupted` — Cynap could not finish
+  publishing this workspace. Wait. Cynap tries again by itself, and the next approved Change also publishes. If the
+  same code is still there tomorrow, contact Cynap.
 - `selected_workspace_app_overlay_unsupported` — the Org holds an App-installed Solution; ordinary publication
   of such Orgs is not built yet.
 - `app_action_*`, `business_map_*`, `bootstrap_*` — the activated config itself is refused (an invalid action,
