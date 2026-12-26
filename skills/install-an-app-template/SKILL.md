@@ -23,7 +23,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --ex
   the parent commit, the plugin version and the seat it needs (`operator`).
 - `--dry-run` writes nothing.
 - An empty plan prints `"installed": true`. For a Request, verify the approved App SHA before
-  using that output to resume delivery.
+  you treat it as installed.
 - `--plan-output <new-private-file>` on a dry run saves the combined final operations for
   `workspace_install_eligibility` (mode `push`) under `claim.final_changes`. Keep this file outside the pull.
   The CLI reports each member's effect and byte hashes. The plan file can contain workspace
@@ -241,7 +241,7 @@ pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion
 |---|---|
 | `claimed` by this operator, live lease | Continue from the verified accepted tip and replan the remaining members. If the final App SHA is pending, propose the whole lineage. |
 | `proposed` | Wait for the Owner’s Changes grant on the exact App SHA. |
-| `approved` | Follow the activation handoff for the approved App SHA, or verify and deliver if it settled. |
+| `approved` | Follow the activation handoff for the approved App SHA. The platform marks the Request `delivered` once the change is live; no operator call does. Wait and read it back. |
 | `delivered` | Read back the recorded delivery. |
 | `claimed` by this operator, lease expired, or released | Follow [Reconnecting and re-claiming](#reconnecting-and-re-claiming). |
 | Claimed by someone else, Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |

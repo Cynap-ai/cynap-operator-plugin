@@ -232,6 +232,14 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
 - `selected_workspace_chain_read_timeout` / `selected_workspace_publication_interrupted` — Cynap could not finish
   publishing this workspace. Wait. Cynap tries again by itself, and the next approved Change also publishes. If the
   same code is still there tomorrow, contact Cynap.
+- `selected_workspace_tree_content_missing` — Cynap did not keep the contents of a file that the published
+  tree needs, so it published nothing. This is a Cynap fault, not your config. Contact Cynap with the
+  workspace name.
+- `selected_workspace_tree_too_large` — the workspace's files are over the limit of 1,000 files or 50 MB, at
+  the tip or at an earlier commit that the publish replays. Trying again gives the same refusal, and a commit
+  that removes files does not shrink the earlier ones. Contact Cynap.
+- For both, Cynap reads its `workspace.publication.chain_read` log event: one line per read of the commit
+  history, with how many commits and bytes were read and how the read ended. You cannot read it yourself.
 - `selected_workspace_app_overlay_unsupported` — the Org holds an App-installed Solution; ordinary publication
   of such Orgs is not built yet.
 - `app_action_*`, `business_map_*`, `bootstrap_*` — the activated config itself is refused (an invalid action,
