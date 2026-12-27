@@ -117,6 +117,10 @@ A commit may change only one channel binding file (`binding_change_not_single`),
 activation finishes in the background, such as `solutions.json` or an automation (`binding_change_not_alone` names
 them). Activate those first, then the binding on its own.
 
+`record_app_plane_unavailable` means the commit brings an App page whose table could not be prepared, so nothing went
+live and the commit is still pending. `/cynap-status` prints the cause under `last failure`. Stop and hand off to
+platform on-call with the commit SHA; approving again is safe, but it refuses until they clear the cause.
+
 `context_doc_owner_review_required` means the commit creates, changes, deletes or renames a `context/*.md` document
 that Cynap already serves from its own copy, so the edit would not reach every reader. The Owner makes the edit in Business
 Knowledge in the portal. If the commit was already accepted, run `/cynap-pull`, discard it (that drops every commit

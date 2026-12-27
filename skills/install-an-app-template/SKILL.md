@@ -105,15 +105,11 @@ Work in the connected Org's operator directory with an **Operator** seat.
 | `app_overlay_present` | Ask Cynap to review eligibility for an overlay-aware release. |
 | `no_content_manifest` | Ask Cynap to verify the workspace publication baseline. |
 | `install_contract_unavailable` | Update the operator plugin and check the serving release with Cynap. |
-| `install_db_inverse_unqualified` | Revise the plan to use qualified effects, or ask Cynap to qualify the inverse. |
+| `record_app_plane_unavailable` | Stop and hand off to platform on-call with the commit SHA and the cause. Nothing went live; approve the same commit again once they clear the cause. |
 | `receipt_missing` | Read the activation and publication status before retrying delivery. |
 | `receipt_incomplete` | Ask Cynap to inspect the durable settlement evidence for the Request. |
 | `receipt_stale` | Read the approved Request and exact commit again before proceeding. |
 | `receipt_ambiguous` | Ask Cynap to reconcile the competing receipts before proceeding. |
-| `install_checkpoint_missing` | Prepare and verify a checkpoint for the exact reviewed plan. |
-| `install_checkpoint_unverified` | Ask Cynap to verify the checkpoint evidence and signing configuration. |
-| `install_checkpoint_expired` | Prepare a fresh checkpoint and obtain a new review. |
-| `install_checkpoint_wrong_coordinate` | Prepare a checkpoint for the current Request, release and exact plan. |
 <!-- /generated:install-refusals -->
 
 ## The person procedure
