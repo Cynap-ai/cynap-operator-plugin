@@ -1,6 +1,6 @@
 ---
 name: choose-the-right-mode
-description: Route an authoring task to the correct one of Cynap's 3 live automation modes (code_execution/flow/deterministic) before writing anything — the wrong mode fails config validation or wastes runtime budget.
+description: Route an authoring task to the correct one of Cynap's 3 live automation modes (code_execution/flow/deterministic) before writing anything — the wrong mode fails config validation or wastes runtime budget. Installing or removing a Cynap App needs no mode; use install-an-app-template.
 ---
 
 # choose-the-right-mode — The 3-Mode Router
@@ -17,7 +17,7 @@ For a Request assigned an exact App template id, check that id in `cynap-app-tem
 and follow the `install-an-app-template` skill. Do not pick a mode for it: a template that carries
 handlers (Bookkeeper) ships them as `mode:code_execution` automations with one manual trigger, and
 you install them as they are. Changing one afterwards is an ordinary `code_execution` change under
-a new Request.
+a new Request. A Request to remove an installed App goes to the same skill and needs no mode either.
 
 ## The 3 live modes
 

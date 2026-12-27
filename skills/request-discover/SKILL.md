@@ -1,6 +1,6 @@
 ---
 name: request-discover
-description: Right after you claim a build Request and before you author anything, call request_discover once to get ranked Cynap Apps and this org's own artifacts that may already cover the Request, and record your intended approach first.
+description: Right after you claim a build Request and before you author anything, call request_discover once to get ranked Cynap Apps and this org's own artifacts that may already cover the Request, and record your intended approach first. A Request to install or remove a Cynap App then goes to install-an-app-template.
 ---
 
 # request-discover — what already exists, before you build
@@ -13,7 +13,8 @@ this org's own existing artifacts may already deliver part of what the Owner ask
 not rebuild them.
 
 A "Set up <App>" Request names its catalog App. Fulfil it by installing that App with the
-`install-an-app-template` skill, then deliver the Request like any other build.
+`install-an-app-template` skill, then deliver the Request like any other build. A Request to remove or
+uninstall an App goes to the same skill, under "Remove an installed App".
 
 ## Call it once, with your plan first
 
@@ -58,9 +59,9 @@ workspace. If your live access lacks workspace read, you get catalog candidates 
   more than once.
 - If nothing fits, or the result is `degraded` for any other reason, author as you normally would.
 - Prefer extending something that already covers the outcome over writing a parallel copy.
-- For an App install, use Discovery only to record your intent. Apply exactly the dispatched
+- For an App install or removal, use Discovery only to record your intent. Apply exactly the dispatched
   id after confirming it appears in `cynap-app-template list`. Ignore Discovery candidates
-  when selecting install bytes. Follow the `install-an-app-template` skill.
+  when selecting the App. Follow the `install-an-app-template` skill.
 - A template can carry up to four handler automations. Its listing inventories them, and its
   README names any Owner prerequisite, such as a Business Knowledge document the Owner saves.
   Record that prerequisite in your intent so the Owner hears it before the claim.

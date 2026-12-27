@@ -365,7 +365,7 @@ test('apply refuses duplicate merge keys and leaves the pull unchanged', (t) => 
   t.after(() => rmSync(plugin, { recursive: true, force: true }));
   const source = join(__dirname, '..');
   const template = 'skills/install-an-app-template/templates/pipeline-crm';
-  for (const path of ['bin/cynap-app-template.mjs', 'lib', '.claude-plugin/plugin.json', template]) {
+  for (const path of ['bin/cynap-app-template.mjs', 'bin/cynap-checks-core.mjs', 'lib', '.claude-plugin/plugin.json', template]) {
     mkdirSync(dirname(join(plugin, path)), { recursive: true });
     cpSync(join(source, path), join(plugin, path), { recursive: true });
   }

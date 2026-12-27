@@ -1,16 +1,18 @@
 ---
 name: install-an-app-template
-description: Fulfil a build Request as an Operator using the exact App template id assigned to the Request and shipped in this plugin.
+description: Fulfil a build Request to install a Cynap App, or to remove (uninstall) an installed one, as an Operator using the exact App template id assigned to the Request and shipped in this plugin.
 ---
 
-# Install an App template
+# Install or remove an App template
 
 Use the commands from the plugin root. Supply the exact assigned id in both positions on every
-apply, including dry runs.
+apply and remove, including dry runs. To take an App out, follow
+[Remove an installed App](#remove-an-installed-app).
 
 ```sh
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" list
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --expect <template-id> --org <slug> [--dry-run] [--dir <workdir>]
+node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" remove <template-id> --expect <template-id> --org <slug> [--installed-commit <file>] [--dry-run] [--dir <workdir>]
 ```
 
 ## What `apply` does
@@ -44,7 +46,7 @@ Refusals print `{ "ok": false, "code": ... }` and exit 1:
 | `template_not_released` | This plugin does not ship the pinned id. | Stop and report. |
 | `duplicate_merge_key` | The template repeats a merge key. | Stop and report the file and key. |
 | `file_too_large` / `push_payload_too_large` | A planned file exceeds its kind limit, or the encoded operations alone reach the synchronous payload ceiling. | Stop before the first step. |
-| `workdir_dirty` | The directory differs from its pull, or a write failed. | Run a fresh `/cynap-pull` into an empty directory and apply again. |
+| `workdir_dirty` | The directory differs from its pull, or a write failed. | Run a fresh `/cynap-pull` into an empty directory and run the command again. |
 | `merge_conflict` | An existing definition, route or checks file conflicts with the template. | Keep the Org's current definition. Follow the conflict handoff below. |
 | `ownership_conflict` | Another Solution owns the entity, or the capability and Solution lists disagree. | Preserve ownership. Follow the conflict handoff below. |
 
@@ -281,7 +283,100 @@ handler folders. A Business Knowledge document the App needs (for example Bookke
 in the Portal Business Knowledge editor, before the Request is claimed or after it is delivered.
 A save between steps moves the base, and the next guard refuses with `base_moved`.
 
-## Upgrade and uninstall
+## Remove an installed App
+
+An Owner can ask in an ordinary build Request to remove an App. One approval on Changes takes the
+App out of the workspace. Its records, record types, connections, roles and history stay, and the
+App can be installed again.
+
+The Request names **one App and one direction**, install or remove. If it asks for anything else as
+well, ask the Owner to file that separately. A Request that also asks to delete the data stays open
+for a person: fulfil the removal on its own Request, and never delete rows by hand.
+
+1. **Claim and check.** Claim with `request_operator_transition`, then read the Request back with
+   `request_get`. It must read `claimed`, at the version your claim returned, and name this App.
+   Repeat that read before every push and before the proposal. The guard above cannot carry removal members, so this check replaces it.
+2. **Check the chain.** Run `/cynap-status`. A pull returns the accepted tip, pending commits
+   included, so an older pending removal must be discarded first. The chain holds at most ten
+   pending commits, and a removal needs three free places.
+3. **Plan.** Pull into an empty directory and dry-run:
+
+   ```sh
+   node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" remove <app-id> --expect <app-id> --org <slug> --dry-run [--installed-commit <file>] [--dir <workdir>]
+   ```
+
+   `remove` keeps the workdir, pin and write-one-step rules of `apply`. A full plan has three members:
+
+   | Member | What it changes |
+   |---|---|
+   | `checks_swap` | Deletes `checks/<app-id>.check.json` and creates a temporary suite that covers the shared files. |
+   | `app_removal` | Takes the App's entries out of `solutions.json` and `portal/config.json`. |
+   | `checks_cleanup` | Deletes the temporary suite. |
+
+   `context/schema.json` is never touched. A partly removed tree plans only the members that are left.
+4. **Push the three members in order.** For each one: pull into an empty directory, dry-run, compare
+   the parent with that pull, run `remove` without `--dry-run`, write `.cynap/change-overview.json`,
+   and run `/cynap-push --request <number>`. Record each SHA. Pass the same `--installed-commit` file
+   every time if you needed one.
+5. **Write the overview.** The Request shows the overview of the last commit, so `checks_cleanup`
+   carries the whole summary: which App goes, what goes with it and what stays. For Pipeline CRM, use this
+   sentence: "Your pipeline records stay in this workspace." If you used `--installed-commit`, name
+   the install Request's number too. Write plain text without links.
+6. **Propose once.** Run `/cynap-propose <checks_cleanup-sha> --request <number>` and send the Owner
+   the Changes link. The Owner approves all three members with one click. The platform activates them
+   and marks the Request `delivered`; you have no deliver step.
+7. **Verify.** `delivered` alone does not prove the removal. Read `workspace_install_eligibility` with
+   `{v: 1, mode: "settle", request_id, final_sha: <checks_cleanup-sha>}`. Require `eligible: true` and, in
+   `evidence.solutions`, this App's `solution_id` with `lifecycle: "removed"`. If it reads `active`, or
+   the App is missing from that list, stop and escalate to platform on-call with the Request number and all three SHAs.
+
+### When the template is newer than the install
+
+`remove_target_diverged` can mean that this plugin carries a newer template than the one installed.
+Save the complete `workspace_get_commit` response for the App commit of the install Request, outside
+the pulled directory, and pass it as `--installed-commit <file>`. Only the commit that created the App's checks suite and
+wrote its Solution entry counts; a later edit is refused.
+
+The report prints `template_is_newer` and `installRequestId`. Read that Request with `request_get`
+and confirm that it is the install before you push.
+
+### Removal refusals
+
+The planner refuses before it writes anything:
+
+| Code | Meaning | What you do |
+|---|---|---|
+| `app_not_installed` | The accepted tip holds none of the App's entries. | Run `/cynap-status`. A removal that is still pending already looks done in a pull. Propose it, or have it discarded. |
+| `uninstall_unsupported` | The App has automations, flows, bots or Record App actions. | Stop and tell the person who assigned the Request. This removal is not supported yet. |
+| `remove_target_diverged` | The App's suite, Solution entry or Record App was edited, or `--installed-commit` is not the install commit. | Try `--installed-commit` as above. If it still refuses, the App was edited. Put its files back to the installed bytes, or move the edited item to another Solution, in an ordinary change with its own approval. Then plan again. |
+| `app_still_referenced` | Another Record App, a portal link or another checks suite still uses the App. | Change the named item first, in an ordinary change with its own approval. |
+| `capability_row_present` | `context/business-map-capabilities.json` has a row for the App, or the App is the last Solution and that file exists. | The Owner removes the row or the file first. |
+
+`workspace_commit` can refuse too, before any approval:
+
+| Code | Meaning | What you do |
+|---|---|---|
+| `app_removal_unsupported` | The commit drops a Solution that the platform would still serve: it has, or once had, app actions, or was installed with a signed package. | Put the Solution's entry back in `solutions.json` and push again. If a removal member was refused, treat it as the next section's `app_removal` row and report the code. |
+| `solutions_list_unpublishable` | The commit leaves no `solutions.json`, or an empty one while `context/business-map-capabilities.json` is still there. | Keep `solutions.json`, with `[]` when no Solution is left. For the second case, the Owner agrees to delete the capabilities file first. Then plan and push again. |
+| `restored_solution_action_unsupported` | The commit gives an action to a Solution that was removed or installed again. | Leave the action out. Stop and report if the Request needs it. |
+| `WORKSPACE_PUBLICATION_RESTORE_REFUSED` | The commit brings back a removed Solution that may not be restored. | Stop and escalate with the Solution id. |
+
+### When a removal stops part way
+
+| What happened | What you do |
+|---|---|
+| The base moved between plan and push | Pull into an empty directory and plan again. |
+| `app_removal` is refused at commit | The App is still whole, but `checks_swap` is pending and blocks later changes. Ask the Owner to discard it. |
+| The Owner declines, or the removal is abandoned | Nothing is live, but the pending members block later changes. **Only the Owner seat can discard them**: `/cynap-discard <member-1-sha> --reason <text>` removes all three. An Owner without a connected seat runs `/cynap-connect` first. |
+| The approval or your claim expired | Claim again and propose the same SHA. Do not discard. |
+| Activation stopped part way | Follow the activation row under [Re-entering an install](#re-entering-an-install). The existing recovery resumes the same approval. |
+
+### Installing it again
+
+The Owner files the normal setup Request, and the install procedure applies unchanged. The record types
+are still there, so `apply` plans the App member only and the App joins them. Earlier records show again.
+
+## Upgrade
 
 There is no automatic upgrade. The installer only creates: running a newer template against an
 installed Org returns `merge_conflict` and writes nothing. A fix reaches an installed Org as an
@@ -298,5 +393,5 @@ re-commit the old files under the same `id`. Members do not keep a raised action
 role template again on the Access page. Any other fix keeps the `id` and its holders. The rule is in
 `author-a-code-execution`, under "Declare Automation Actions".
 
-Uninstalling a template with handlers has no tested procedure yet. Do not install one on a
-customer Org. Bookkeeper's server admission accepts only Orgs whose audience is `test`.
+Removing a template with handlers has no tested procedure yet, and `remove` refuses it with
+`uninstall_unsupported`. Do not install one on a customer Org. Bookkeeper's server admission accepts only Orgs whose audience is `test`.
