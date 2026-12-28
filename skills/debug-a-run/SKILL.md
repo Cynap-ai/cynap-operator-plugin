@@ -51,7 +51,7 @@ it with the commit you expect before blaming the code.
 | Reason | Who acts | What to do next |
 |---|---|---|
 | `descriptor_not_pushed` | you | Push `integrations/providers/<id>.json`. |
-| `descriptor_not_activated` | the Owner | Run `/cynap-activate` on the commit that adds the descriptor; an Owner or an Admin approves it. |
+| `descriptor_not_activated` | the Owner | Run `/cynap-activate` on the commit that adds the descriptor; an Owner, an Admin or a person given Approve changes can approve it. |
 | `not_enrolled` | the Owner | The Owner enrolls the login in Integrations. |
 | `descriptor_digest_mismatch` | the Owner | The descriptor changed since enrollment. The Owner re-enrolls. |
 | `connection_not_connected` | the Owner | The Owner reconnects it in Integrations. |
@@ -196,12 +196,12 @@ no other detail:
 
 | Code | Who acts | What to do next |
 |---|---|---|
-| `automation_disabled` | you | Enable the automation, push, pass the preview that switching on needs, and ask an Owner or an Admin to approve. |
+| `automation_disabled` | you | Enable the automation, push, pass the preview that switching on needs, and ask an Owner, an Admin or a person given Approve changes to approve. |
 | `run_parameters_invalid` | you | The caller's input does not fit the action's parameters. Compare the call with `run_parameters`. |
 | `policy_invalid` | you | The call does not match the active action: it changed, or it was not called as an App action. Call it again as an App action. |
-| `approval_mismatch` | an Owner or an Admin | Approve the current commit again on the Changes page. |
+| `approval_mismatch` | an Owner, an Admin or a person given Approve changes | Approve the current commit again on the Changes page. |
 | `host_not_connected` | Owner | The Owner connects that integration in Integrations. |
-| `host_shape_invalid` | you | Repair `execution.http_allowlist`, push, and ask an Owner or an Admin to approve. |
+| `host_shape_invalid` | you | Repair `execution.http_allowlist`, push, and ask an Owner, an Admin or a person given Approve changes to approve. |
 | `owner_suspended` | Owner | Runs are suspended for this workspace or automation. |
 | `credits_exhausted`, `billing_inactive` | Owner | The Owner opens Billing: the credits are used up, or there is no healthy subscription. If Billing is healthy, `billing_inactive` means the spend limit, which clears by itself. |
 | `browser_session_missing` | you | A login the automation declares does not work. Check that provider's connection. |
@@ -224,7 +224,7 @@ its run token. A refused call surfaces to the handler as `egress_blocked`; the
 | `ip_literal` | you | Call the host by name, never by IP address. |
 | `host_shape_invalid` | you | Check the reported `execution.http_allowlist` field and array index. New or changed declarations must already be canonical exact ASCII/punycode hosts; repair the complete exact set, push, and obtain a fresh approval. Ship A permits only unchanged legacy fields against the platform's trusted accepted baseline; a repaired field cannot regress. A locked run also refuses non-exact URL hosts. |
 | `host_denied` | you | The host is a platform host that no approval can admit. Use the platform's own tools instead. |
-| `host_not_in_claim` | you | The host is not in this automation's `http_allowlist`, or the content that adds it has not been approved. Add the exact host, push, and run `/cynap-activate`; an Owner or an Admin approves it. |
+| `host_not_in_claim` | you | The host is not in this automation's `http_allowlist`, or the content that adds it has not been approved. Add the exact host, push, and run `/cynap-activate`; an Owner, an Admin or a person given Approve changes can approve it. |
 | `caller_host_header` | you | Remove the `Host` header from the request. The broker sets it from the URL. |
 
 A redirect to a host outside the list is refused the same way, on the redirect's host.
@@ -253,7 +253,7 @@ A `code_execution` automation that keeps failing can be switched off without a p
 1. Pull, then set `enabled` to `false` in that automation's live config. Change nothing else.
 2. Commit that one file alone: no fix, no note, no second automation. Push it while no other waiting commit changes
    the same automation.
-3. Run `/cynap-activate`. An Owner or an Admin approves it on the Changes page.
+3. Run `/cynap-activate`. An Owner, an Admin or a person given Approve changes approves it on the Changes page.
 
 After it is live every new run is refused. A run that has already started is not stopped. Events that arrive while it
 is off are not kept and are not replayed later.

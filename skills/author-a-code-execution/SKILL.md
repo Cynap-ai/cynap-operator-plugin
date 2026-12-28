@@ -24,7 +24,7 @@ add that file before running `/cynap-preview <automation-id> <commit-sha>`.
 Handler code must not use raw network APIs such as `fetch` or `node:https`. Call
 `ctx.tools.http` with a declared destination so preview can capture the effect.
 
-Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. An Owner or an Admin then reviews the server-read commit and handler diff on the Changes page; approval freezes the commit, bundle hash and live generation. `/cynap-activate` opens that page, and the platform activates the approved commit. Do not use `handler_upload` or paste source into an approval form.
+Commit the handler source and its matching config through `workspace_commit`. Run the checks and obtain a passing handler preview for that exact bundle. An Owner, an Admin or a person given Approve changes then reviews the server-read commit and handler diff on the Changes page; approval freezes the commit, bundle hash and live generation. `/cynap-activate` opens that page, and the platform activates the approved commit. Do not use `handler_upload` or paste source into an approval form.
 
 A new automation for a Request takes two commits, because one commit cannot hold both: first the handler
 with its config and its check, then its line in `solutions.json` in a new commit on top. Preview the first

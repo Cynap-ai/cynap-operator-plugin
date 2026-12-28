@@ -221,7 +221,7 @@ test('an Admin follows an ordinary batch exactly as an Owner does', async () => 
     asAdmin({ activating: A, activation_grant: grant('running') }), bothLive()], { commits: { [A]: ordinary, [B]: ordinary } });
   assert.equal(result.ok, true);
   assert.deepEqual(opened, [LINK]);
-  assert.deepEqual(lines, [`waiting for an Owner or an Admin to approve on Changes:\n${LINK}`, 'activating commit 1 of 2']);
+  assert.deepEqual(lines, [`waiting for an Owner, an Admin or a person given Approve changes to approve on Changes:\n${LINK}`, 'activating commit 1 of 2']);
 });
 
 test('an Admin whose batch needs an Owner gets the reason and the link, no page, and the wait goes on', async () => {
@@ -262,7 +262,7 @@ test('a seat that cannot approve is told whom to ask, and an Owner only when the
   const either = await run([outside], { commits: { [A]: ordinary, [B]: ordinary } });
   assert.deepEqual([either.opened, either.lines], [[], []]);
   assert.equal(describeResult(operatorEffectOutput(either.result)), 'cynap-activate: approver_seat_required: this seat cannot approve changes; nothing was activated.\n'
-    + `next: ask an Owner or an Admin to approve at ${LINK}, then run /cynap-activate again to follow it\n\n`);
+    + `next: ask an Owner, an Admin or a person given Approve changes to approve at ${LINK}, then run /cynap-activate again to follow it\n\n`);
   const owner = await run([outside], { commits: { [A]: ordinary, [B]: needsOwner('external_author') } });
   assert.equal(describeResult(operatorEffectOutput(owner.result)), 'cynap-activate: owner_seat_required: this needs an Owner of this Org to approve it; nothing was activated.\n'
     + `  commit bbbbbbb: an external operator prepared it\nnext: ask an Owner to approve at ${LINK}, then run /cynap-activate again to follow it\n\n`);
@@ -288,7 +288,7 @@ test('an Admin who becomes an Owner during the wait gets the page; a seat that l
   assert.deepEqual([raised.opened, raised.lines.at(-1)], [[LINK], `waiting for an Owner to approve on Changes:\n${LINK}`]);
   const lost = { ...asAdmin(), can_approve: false };
   const lowered = await run([owner, owner, lost, lost, bothLive()], { commits: { [A]: ordinary, [B]: ordinary } });
-  assert.deepEqual(lowered.lines.slice(1), ['this seat can no longer approve; an Owner or an Admin still can on Changes; still waiting']);
+  assert.deepEqual(lowered.lines.slice(1), ['this seat can no longer approve; an Owner, an Admin or a person given Approve changes still can on Changes; still waiting']);
 });
 
 test('a first commit that goes live by itself opens no page; the page opens for the rest', async () => {

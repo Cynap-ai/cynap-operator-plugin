@@ -30,7 +30,7 @@ const responses = [
     next_action: { owner: 'operator', reason: 'Run /cynap-pull, then re-run /cynap-push.', retryable: false } },
   { ok: false, code: 'step_up_required', next_action: { kind: 'step_up_and_activate', command: `/cynap-activate ${sha}`,
     owner: 'owner', reason: 'Approve in the browser.', retryable: false } },
-  { ok: false, code: 'approval_mismatch', message: 'Moved.\nNext step (an Owner or an Admin): Approve again.',
+  { ok: false, code: 'approval_mismatch', message: 'Moved.\nNext step (an Owner, an Admin or a person given Approve changes): Approve again.',
     next_action: { owner: 'approver', reason: 'Approve again.', retryable: false } },
 ];
 
@@ -51,11 +51,11 @@ test('the current effect reader keeps owner and retryable, never the free-text r
   assert.equal(hostile.next_action, undefined);
 });
 
-test('an ordinary approval names an Owner or an Admin once, from the server and from the plugin\'s own doc', () => {
+test('an ordinary approval names an Owner, an Admin or a person given Approve changes once, from the server and from the plugin\'s own doc', () => {
   const body = responses.at(-1);
   assert.deepEqual(operatorEffectOutput(body).next_action, { owner: 'approver', retryable: false });
   assert.equal(formatRefusal(body).match(/Next step \(/g).length, 1);
-  assert.match(formatRefusal({ ok: false, code: 'approval_mismatch' }), /Next step \(an Owner or an Admin\): Approve the current commit again/);
+  assert.match(formatRefusal({ ok: false, code: 'approval_mismatch' }), /Next step \(an Owner, an Admin or a person given Approve changes\): Approve the current commit again/);
 });
 
 test('the current plugin tells a login without the claim to stop and keep it', () => {

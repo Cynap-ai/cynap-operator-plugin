@@ -33,7 +33,7 @@ Production is `/cynap-activate`. Run it when the work is ready; the approval is 
 so do not ask in chat before running it. Run it in the background, then tell
 the human the approval is waiting for them, and in the same message report what will go live (commit, files, irreversible effects).
 
-**Who approves.** An Owner or an Admin of the Org, except the changes only an Owner approves. One such commit makes
+**Who approves.** An Owner, an Admin or a person given Approve changes, except the changes only an Owner approves. One such commit makes
 every commit approved with it need an Owner. A commit needs an Owner when:
 
 <!-- generated:owner-only-changes — do not edit; run scripts/build-owner-only-changes.mjs -->
@@ -47,7 +47,7 @@ every commit approved with it need an Owner. A commit needs an Owner when:
 <!-- /generated:owner-only-changes -->
 
 A baseline also needs an Owner. `workspace_get_commit` lists a pending commit's reasons in `owner_only_reasons`; an empty list means an
-Admin may approve it. Put such a change in its own commit, after the ordinary ones, so an Admin can approve the rest.
+Admin or a person given Approve changes may approve it too. Put such a change in its own commit, after the ordinary ones, so they can approve the rest.
 
 A handler that logs into a vendor site the platform has no built-in provider for declares
 `session_providers: ["org:<id>"]` plus an `integration-provider` descriptor. The Owner enrolls the

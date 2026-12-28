@@ -51,7 +51,7 @@ export async function status({ cwd = process.cwd(), argv = [], fetchImpl = fetch
     behind: Boolean(state && state.base !== platform.accepted_tip) };
 }
 
-/** The next action as printed. An Admin's seat runs the same command an Owner's does; the server names it only for an Owner.
+/** The next action as printed. A seat that may approve runs the same command an Owner's does; the server names it only for an Owner.
  * A baseline is approved in its own review, never through that command. */
 function nextActionFor(platform, activation) {
   const action = activation?.next_action;

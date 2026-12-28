@@ -1,5 +1,5 @@
 ---
-description: Make an accepted Cynap workspace commit live. An Owner or an Admin approves once on the Changes page.
+description: Make an accepted Cynap workspace commit live. It takes one approval on the Changes page, by an Owner, an Admin or a person given Approve changes.
 argument-hint: "<commit-sha> [--auto] | --through <commit-sha>"
 ---
 
@@ -7,7 +7,7 @@ argument-hint: "<commit-sha> [--auto] | --through <commit-sha>"
 
 Use this when `workspace_commit` or `workspace_status` returns
 `next_action.kind: step_up_and_activate` or `handler_preview_required`, or `owner_approval_required` while
-`workspace_status` says `can_approve: true` (an Admin's seat). Run it once with the
+`workspace_status` says `can_approve: true` (the seat of an Admin, or of a person given Approve changes). Run it once with the
 digest of the last commit you want live.
 `next_action.kind: reconciling` means the platform is finishing a stalled activation: do not
 re-activate, discard or re-push that commit. Check `workspace_status` again later.
@@ -19,8 +19,8 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-activate.mjs" $ARGUMENTS
 For a Request-bound Change, run `/cynap-propose` on the full pending lineage first. This command prints the exact Request proposal tip’s Changes link and exits. The Owner grants the Request in Changes; the platform activates its members and delivers the Request.
 
 For an unbound Change, run this when the work is ready; do not ask in chat first. The click on the Changes page is
-the approval, so run it and tell the human it is waiting. An Owner or an Admin approves, except the changes only an Owner
-approves, and an Admin runs this command as an Owner does. `platform-invariants` has the rule and lists those changes.
+the approval, so run it and tell the human it is waiting. An Owner, an Admin or a person given Approve changes
+can approve, except the changes only an Owner approves. They all run this command the same way. `platform-invariants` has the rule and lists those changes.
 
 **Run it in the background.** It waits with no time limit until the commit is live, which can take hours. Redirect its
 output to a file. Read that file for the approval link, and again when the command ends. If the process is killed, nothing is lost: run the same command again
@@ -37,7 +37,7 @@ What it does, for the commit you name and every pending commit before it:
 A first commit that goes live by itself is waited for; the page opens only for the rest. An operator note that stands first
 for two minutes without moving ends the command (`note_waiting`).
 
-When an Admin runs it and a commit needs an Owner, it opens no page. It names the commit, the reason and the link, and keeps
+When somebody else than an Owner runs it and a commit needs an Owner, it opens no page. It names the commit, the reason and the link, and keeps
 waiting: send that link to an Owner. When it could not check who may approve, it says so and opens the page, which shows who can.
 
 If fewer commits are approved than you named, the command follows them, then prints the link again for the rest.
@@ -49,7 +49,7 @@ An approval already given does not depend on the session.
 
 It exits 1, with a reason, when:
 
-- `approver_seat_required`: this seat cannot approve. Send an Owner or an Admin the printed Changes link. After the
+- `approver_seat_required`: this seat cannot approve. Send an Owner, an Admin or a person given Approve changes the printed Changes link. After the
   approval, run the command again to follow it.
 - `owner_seat_required`: this seat cannot approve, and only an Owner can approve this. Send an Owner the printed Changes
   link, then run the command again to follow it.

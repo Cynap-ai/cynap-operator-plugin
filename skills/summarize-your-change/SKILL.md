@@ -236,7 +236,7 @@ Prepare the Request proposal with `/cynap-propose <tip-sha> --request <number>` 
 Same-org owner-operator, non-owner internal Operator and granted external Operator share
 this scoped read/claim entrance, not an identical fulfillment lane. The owner-operator
 can author Owner-class paths and approve their own exact commits on the Changes page. A non-owner
-internal Operator has only Operator/shared authoring classes. An Admin among them approves ordinary
+internal Operator has only Operator/shared authoring classes. An Admin or a person given Approve changes among them approves ordinary
 Changes; Request commitment and the changes only an Owner approves (`platform-invariants`) need the Owner. An external Operator remains bounded
 by its live grant, separate commit permission and external data/PHI fences; it cannot
 self-activate. The Request-bound simulated-lifecycle lane requires same-person customer-Operator
