@@ -19,3 +19,7 @@ No Record App, flow, bot or seed data. `portal/config.json` is never touched.
 ## Installing
 
 Follow the `install-an-app-template` skill. The planner orders the commits: schema, a checks cleanup when the schema was the Org's first, one commit per handler sorted by id, then the App. Each handler commit needs its own Preview and the Owner's activation before the next step.
+
+## Known limits
+
+**Booking, rescheduling and cancelling are refused today.** The `app_id` line in `solutions.json` records which App this is. It does not open these three writes. They stay refused until the App declares a decision deadline for each one, returns only an outcome and an id, and has its own proof that no customer details reach the logs. Do not add a deadline on its own.

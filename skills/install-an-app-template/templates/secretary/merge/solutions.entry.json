@@ -1,5 +1,6 @@
 {
   "solution_id": "secretary",
+  "app_id": "secretary",
   "owned_schemas": [
     "booking"
   ],
