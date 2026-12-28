@@ -257,7 +257,7 @@ this claim. Members already live are part of the base and are not declared again
 | Commit discarded or superseded | Follow [Finishing a stopped install](#finishing-a-stopped-install). |
 | Unexpected pending SHA, unknown push outcome | Stop. With an uncertain push, report candidate SHAs matching author, parent and paths. Establish provenance before adopting any candidate. |
 | Activation in progress | Wait for the recorded SHA. At 10 minutes after materialization without settlement, or on `activation_incomplete`, stop and escalate. Include the bind failure, if available, and all known SHAs. |
-| `baseline_required` on a grant-entrance Org | Stop and hand off to platform on-call. Changes-side adoption is pending. Do not use `--reconcile`. |
+| `baseline_required` after a push, or a grant stopped with `needs_baseline` | A live file that this install or removal writes or deletes differs from the recorded live version, or has none. Nothing went live from that commit. Stop and hand off to platform on-call with the listed paths; Cynap commits the exact live bytes. Then follow [`baseline_required`](../../commands/cynap-activate.md#baseline_required): discard, pull, push again, propose again. Do not use `--reconcile`. |
 
 Report every stop with the Request number, phase, reason and known SHAs. A stop after a member went
 live is finished with the steps below, not handed to the Owner. After a clean refusal

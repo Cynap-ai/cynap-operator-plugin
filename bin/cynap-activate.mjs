@@ -94,12 +94,12 @@ export function describeActivateCrash(error) {
 }
 
 const NOT_ACTIVATED_HINTS = {
-  baseline_required: 'the live files this commit changes carry no provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.',
+  baseline_required: 'live files this commit changes or deletes differ from the recorded live version, or have none, so activation would refuse the whole commit. Cynap repairs them: stop and hand off to platform on-call with the listed paths.',
 };
 
 /** Stops a Retry on Changes meets again. Only these replace the retry advice. */
 const NO_RETRY_HINTS = {
-  needs_baseline: 'the live files this Change replaces were edited by hand or have no recorded baseline, so a Retry is refused until platform on-call repairs them. Adopting a live edit is not built yet: hand off to platform on-call.',
+  needs_baseline: 'live files this Change replaces or deletes differ from the recorded live version, or have none. Nothing was written, and a Retry is refused until they are repaired: hand off to platform on-call with the listed paths.',
 };
 
 const short = (sha) => sha.slice(0, 7);

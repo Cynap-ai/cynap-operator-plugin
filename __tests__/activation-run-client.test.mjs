@@ -208,7 +208,7 @@ test('a server from before Admin approval: another seat than Owner gets the exac
   assert.deepEqual([other.result.ok, other.result.code, other.result.changes_url, other.opened.length], [false, 'owner_seat_required', LINK, 0]);
   assert.ok(describeResult(other.result).includes(`next: ask an Owner to approve at ${LINK}`));
   const baseline = await run([statusOf({ head: { kind: 'baseline_required' } })]);
-  assert.match(describeResult(baseline.result), /^not activated \(baseline_required\): the live files/);
+  assert.match(describeResult(baseline.result), /^not activated \(baseline_required\): live files/);
 });
 
 // What an Admin's seat reads: the first commit answers `owner_approval_required` beside `can_approve`.

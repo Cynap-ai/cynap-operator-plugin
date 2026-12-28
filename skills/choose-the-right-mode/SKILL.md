@@ -145,7 +145,7 @@ exact commit, then activate. `human` = not operator-routable; stop, report the e
 you could not do, and continue the other draft work. Generated and unknown paths are refused.
 
 ¹ Only the additive schema set in `author-a-schema-change` is admitted. An
-existing live file without a provenance baseline reports `baseline_required`;
+existing live file that differs from the recorded live version, or has none, reports `baseline_required`;
 stop and hand off to platform on-call.
 ² Source deletion has no handler build effect, but still needs activation.
 ³ Editing or deleting an existing check must be separate from runtime changes;
@@ -153,7 +153,7 @@ a newly created suite can accompany them. See `/cynap-checks`.
 ⁴ The surface build runs during push; approval on the Changes page still follows. See
 `author-a-surface`.
 ⁵ `reconcile` means push, then, when the next action reports `baseline_required`
-for unstamped live files, stop and hand off to platform on-call.
+for a live file that differs from the recorded live version, stop and hand off to platform on-call.
 ⁶ One binding file per commit, and not beside `solutions.json`, automations, `.json` files under `context/` or
 other files whose activation finishes in the background. Activate those first, then the binding on its own.
 

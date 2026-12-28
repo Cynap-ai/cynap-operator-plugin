@@ -131,8 +131,17 @@ behind it too), leave the listed files out, and push the rest again.
 
 ## `baseline_required`
 
-When `next_action.kind` is `baseline_required`, the live files this commit changes carry no
-provenance stamp. Adopting them on the Changes page is not built yet: stop and hand off to platform on-call.
+When `next_action.kind` is `baseline_required`, or an activation is refused with `needs_baseline`, a live
+file this commit changes or deletes differs from the recorded live version, or has no record. `paths` names
+each one. The refusal covers the whole commit: nothing was written or deleted, so the Request is not delivered.
+
+Stop and hand off to platform on-call with the listed paths. Do not retry and do not overwrite. Cynap commits
+the exact live bytes, which records them. For a commit bound to a Request, the way forward is then:
+
+1. The proposal is retracted, or its stopped approval returns the Request to you.
+2. The Owner discards the refused commit, and every commit behind it.
+3. Cynap commits the exact live bytes of the listed files, and that commit goes live.
+4. Run `/cynap-pull`, push your change again on top, propose it, and get a new approval.
 
 ## Criterion report
 

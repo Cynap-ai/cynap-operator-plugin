@@ -220,7 +220,7 @@ with `catalog_pending`. Actions are refused while `head_state` is set or `public
   `/cynap-push --baseline` once; the server assembles a byte-identical baseline commit of the live tree, and
   the Owner approves it in the portal review pane. Never hand-build a commit that puts every
   file: only the server-assembled baseline is recognized. `--baseline` is the first checkpoint only; drift
-  (`baseline_required`) has no operator repair yet: stop and hand off to platform on-call.
+  (`baseline_required`: a live file differs from the recorded live version, or has none) has no operator repair yet: stop and hand off to platform on-call.
 - A claimed App install uses the `operator` seat and the exact readiness guard in
   `install-an-app-template`. The capability file is Owner-class. The App step omits it and
   publication marks uncovered Solutions capability owed under `owner-capability-publication`.
