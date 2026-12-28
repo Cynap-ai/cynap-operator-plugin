@@ -211,7 +211,8 @@ See `author-a-code-execution` for the `actions[]` shape.
 Actions publish on activation. Once the activated commit's tree is published, the Org's catalog equals what its
 config declares: a new action appears, an edited one is revised, and deleting an action (or removing its automation
 or Solution from `solutions.json`) retires it. Until that publication lands, every action of the Org is refused
-with `catalog_pending`. If it stays refused, `workspace_status.publication.last_refusal_code` says why:
+with `catalog_pending`. Actions are refused while `head_state` is set or `publication.tip` differs from
+`publication.tree_commit_sha`; a waiting commit alone does not refuse them. If it stays refused, `workspace_status.publication.last_refusal_code` says why:
 
 - `selected_workspace_tree_unprovable` — the chain cannot prove the tree from its first commit. This
   workspace needs a baseline before it can publish. Do not start one and do not ask the Owner for one. Cynap
@@ -221,8 +222,7 @@ with `catalog_pending`. If it stays refused, `workspace_status.publication.last_
   file: only the server-assembled baseline is recognized. `--baseline` is the first checkpoint only; drift
   (`baseline_required`) has no operator repair yet: stop and hand off to platform on-call.
 - A claimed App install uses the `operator` seat and the exact readiness guard in
-  `install-an-app-template`. Continue past eligible publication debt only on the recorded signed
-  prerequisite and verified claim. The capability file is Owner-class. The App step omits it and
+  `install-an-app-template`. The capability file is Owner-class. The App step omits it and
   publication marks uncovered Solutions capability owed under `owner-capability-publication`.
 - `selected_workspace_baseline_malformed` / `selected_workspace_baseline_uncovered` /
   `selected_workspace_baseline_digest_mismatch` — the recorded baseline cannot be proven; escalate to the

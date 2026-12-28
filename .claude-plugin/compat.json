@@ -1,3 +1,4 @@
 {
-  "minCompatibleVersion": "0.19.362"
+  "minCompatibleVersion": "0.20.0",
+  "raisedBecause": "Older plugins cannot read the new answer about whether an App install may start or be finished, so they would refuse an install that is allowed."
 }

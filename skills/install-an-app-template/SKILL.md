@@ -11,7 +11,7 @@ apply and remove, including dry runs. To take an App out, follow
 
 ```sh
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" list
-node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --expect <template-id> --org <slug> [--dry-run] [--dir <workdir>]
+node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" apply <template-id> --expect <template-id> --org <slug> [--dry-run] [--dir <workdir>] [--resume-receipt <file> | --resume-schema <schema-commit-sha>]
 node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" remove <template-id> --expect <template-id> --org <slug> [--installed-commit <file>] [--dry-run] [--dir <workdir>]
 ```
 
@@ -33,6 +33,12 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/cynap-app-template.mjs" remove <template-id> --e
   and telemetry.
 - `--resume-receipt <file>` pins template bytes and the original plan timestamp. It reports the
   producer and current verifier versions. Use it on every apply and replan after the first dry run.
+- `--resume-schema <schema-commit-sha>` finishes a stopped install without its first receipt, or after
+  the template changed. It plans with this plugin's template and works out from the live schema commit
+  which record types the install created. It reads the evidence itself through the operator proxy and
+  takes no saved file. Its dry-run report is the new receipt: pass that with `--resume-receipt` on
+  later steps. Passing both flags together refuses. See
+  [Finishing a stopped install](#finishing-a-stopped-install).
 - The App step omits `context/business-map-capabilities.json`. Keep `capabilityOwed.rows` from the
   App plan in the install receipt. Uncovered Solutions publish as capability owed under
   `owner-capability-publication`.
@@ -41,7 +47,7 @@ Refusals print `{ "ok": false, "code": ... }` and exit 1:
 
 | Code | Meaning | What you do |
 |---|---|---|
-| `input_invalid` | A missing or malformed org file, a portal that is not version `2.0` or names another org, a limit the final tree would break, a symlinked or foreign `.cynap/state.json`, or a `--org` that disagrees with the session's org. | Fix the cause it names. If the org itself cannot take the App, stop and report. |
+| `input_invalid` | A missing or malformed org file, a portal that is not version `2.0` or names another org, a limit the final tree would break, a symlinked or foreign `.cynap/state.json`, or a `--org` that disagrees with the session's org. | Follow the refusal's `next` when it has one. Otherwise fix the cause it names. If the org itself cannot take the App, stop and report. |
 | `template_not_dispatched` | The positional id and `--expect` differ, or the pin is missing. | Use the exact id agreed for this Request. |
 | `template_not_released` | This plugin does not ship the pinned id. | Stop and report. |
 | `duplicate_merge_key` | The template repeats a merge key. | Stop and report the file and key. |
@@ -161,20 +167,15 @@ Check expiry immediately before writing.
 The guard names the first thing that is wrong. `request_changed` means the version or `claim_ref` is
 stale. `claim_not_held` means this login does not hold the live claim. `base_moved` means the base is
 no longer `claim.next_parent`. `prerequisite_not_adoptable` means a declared prerequisite is not an
-accepted member of this claim. `delegation_code_unrouted` means the server met a code it cannot route; its `detail` names it.
+accepted member of this claim: stop and hand off, there is no workaround. `delegation_code_unrouted` means the server met a code it cannot route; its `detail` names it.
 Stop on a code this plugin does not describe, and report it.
 
-Proceed on `eligible: true` only with the same verified live claim, expected version and exact base. When
-publication is owed, the only continuation is `publication_unsettled` with matching
-`continuation.claim`, `tip`, `parent` and a `verified` refusal for
-`bootstrap_ownership_unresolved`. Require the tip to
-be the next planned member's parent. If activation has just landed and the refusal is absent,
-allow up to two fresh read-only rechecks within 30 seconds. Unreadable evidence stops immediately.
-Stop when the recheck ends without proof, or on another refusal, changed base or ambiguous SHA.
+Proceed on `eligible: true` only, with the same verified live claim, expected version and exact base.
+Stop on every refusal, and on unreadable evidence, a changed base or an ambiguous SHA.
 
 Record one decision per evaluation in the install transcript with Org, phase, expected parent,
 member SHA, observed tip, bounded outcome and reason, backend release and host from the serving
-receipt, plugin producer and verifier versions, and the refusal's `correlation_ref` when present.
+receipt, and plugin producer and verifier versions.
 Keep raw paths, bytes, errors, credentials and customer content out of decision telemetry.
 
 ## Reconnecting and re-claiming
@@ -197,8 +198,9 @@ A person continues like this:
    If the claim response is lost, read the Request first and confirm that you hold the new claim
    before recording anything. Then call the guard with `claim.prerequisites: []` and no `claim_ref`
    to get the new reference.
-3. **Prerequisite commits made under the earlier claim.** They cannot be continued from under the
-   new one, whether pending or activated. Send the Owner the exact SHAs and stop.
+3. **Prerequisite commits made under the earlier claim.** Never declare them as `claim.prerequisites`
+   under the new claim. Members that are live are part of the new base. Members still pending must be
+   discarded first. Follow [Finishing a stopped install](#finishing-a-stopped-install).
 4. **Uncertain App push.** Find the exact candidate SHA and check which Request it is bound to with
    `workspace_get_commit`. If the server cannot establish one outcome, hand off. Pushing the
    identical App step again under the same claim returns the already accepted SHA.
@@ -212,6 +214,12 @@ claim (id, version and reference), expected parent, prerequisite and App SHAs, a
 handoff evidence.
 
 ## Re-entering an install
+
+This section continues an install whose members are all still pending under one live claim. When the
+install stopped after a member went live, or its claim ended, use
+[Finishing a stopped install](#finishing-a-stopped-install). That path has one exception to the rules
+below: with `--resume-schema`, under the conditions stated there, the template digest, the original bytes
+and the producer version may differ. Serving compatibility and the exact App id always apply.
 
 Use fresh server reads of the Request, its workspace chain and the exact commits. Match the
 recorded Org, Request, current claim and expected state version. A serving-compatible plugin
@@ -233,27 +241,75 @@ Verify it is the accepted tip and contains the two recorded create operations, f
 and this install's temporary suite. Keep the response outside the pulled workspace. Add
 `--resume-cleanup <schema-sha> <commit-stat-json>` to both the dry run and apply against a fresh
 pull at that SHA. Require `checks_cleanup` with just the recorded suite deletion, followed by
-`app`. After cleanup is accepted, prove both recorded signed prerequisites and omit the flag on the next pull. Require exactly the outstanding App member.
+`app`. After cleanup is accepted, omit the flag on the next pull and require exactly the outstanding
+members. Declare the schema and cleanup commits as prerequisites only while they are still pending under
+this claim. Members already live are part of the base and are not declared again.
 
 | State | Action |
 |---|---|
-| `claimed` by this operator, live lease | Continue from the verified accepted tip and replan the remaining members. If the final App SHA is pending, propose the whole lineage. |
+| `claimed` by this operator, live lease | With every member still pending, continue from the verified accepted tip and replan the remaining members. If the final App SHA is pending, propose the whole lineage. If any member is live, follow [Finishing a stopped install](#finishing-a-stopped-install). |
 | `proposed` | Wait for the Owner’s Changes grant on the exact App SHA. |
 | `approved` | Follow the activation handoff for the approved App SHA. The platform marks the Request `delivered` once the change is live; no operator call does. Wait and read it back. |
 | `delivered` | Read back the recorded delivery. |
 | `claimed` by this operator, lease expired, or released | Follow [Reconnecting and re-claiming](#reconnecting-and-re-claiming). |
-| Claimed by someone else, Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |
-| Commit discarded or superseded, unexpected pending SHA, unknown push outcome | Stop. With an uncertain push, report candidate SHAs matching author, parent and paths. Establish provenance before adopting any candidate. |
+| Claimed by someone else | Wait until that claim is released or lapses, at most 72 hours, then claim. Only the holder can release it. Then follow [Finishing a stopped install](#finishing-a-stopped-install). |
+| Request amended, retracted, declined, or approval revoked | Stop and hand off. A new approval request needs explicit Owner instruction. |
+| Commit discarded or superseded | Follow [Finishing a stopped install](#finishing-a-stopped-install). |
+| Unexpected pending SHA, unknown push outcome | Stop. With an uncertain push, report candidate SHAs matching author, parent and paths. Establish provenance before adopting any candidate. |
 | Activation in progress | Wait for the recorded SHA. At 10 minutes after materialization without settlement, or on `activation_incomplete`, stop and escalate. Include the bind failure, if available, and all known SHAs. |
 | `baseline_required` on a grant-entrance Org | Stop and hand off to platform on-call. Changes-side adoption is pending. Do not use `--reconcile`. |
 
-Report every stop with the Request number, phase, reason and known SHAs. After a clean refusal
+Report every stop with the Request number, phase, reason and known SHAs. A stop after a member went
+live is finished with the steps below, not handed to the Owner. After a clean refusal
 before an accepted commit, use `request_operator_transition` with `verb: release` and the
 current version to release a claim you still hold. Never release after `claim_not_held`,
-`prerequisite_not_adoptable` or `REQUEST_AUTHORITY_UNAVAILABLE`. Escalate a blocked App step after
-schema activation immediately to platform on-call with all known SHAs and publication status.
-Tell the Owner whether Automation Actions are fenced. Use existing recovery and Owner decisions
-before the publication-owed alarm. Never replay an ambiguous write or roll back schema by hand.
+`prerequisite_not_adoptable` or `REQUEST_AUTHORITY_UNAVAILABLE`. Escalate to platform on-call at once,
+with all known SHAs, when step 1 below says so. Tell the Owner whether Automation Actions are paused:
+they are while `head_state` is set or `publication.tip` differs from `publication.tree_commit_sha`.
+Never replay an ambiguous write or roll back schema by hand.
+
+### Finishing a stopped install
+
+Use this when an approved install stopped before the App went live. Nothing that is live is undone: you
+plan what is left and the Owner approves it once more. A dispatched agent does this only after an
+explicit redispatch.
+
+1. **Read `workspace_status`:** `head_state`, `last_failure`, `frozen`, `pending` and `publication`. Hand off
+   to platform on-call when the chain is frozen, `head_state` is set, a publication is owed
+   (`publication.tip` differs from `publication.tree_commit_sha`), or the failure code is
+   `record_app_plane_unavailable`.
+2. **Clear what is still waiting.** If the Request still reads `proposed`, retract the proposal. Then
+   discard the remaining pending members with `/cynap-discard`. This needs an owner-operator seat, and a
+   customer Owner has no button for it today.
+3. **Take a fresh claim.** Release the claim if you still hold it, then claim again, so that the new claim
+   records the new live base. Only the holder can retract or release. Another operator waits until the
+   claim lapses, at most 72 hours, and then claims. A `proposed` Request whose holder is unavailable goes
+   to platform on-call.
+4. **Pull into an empty directory and replan.** When a schema member of the install went live, pass one of these:
+   - `--resume-receipt <file>` when you have the original receipt and the template is unchanged.
+   - `--resume-schema <schema-commit-sha>` when you have no receipt, or the template has changed.
+
+   The `--resume-schema` dry run prints `resumedFrom.requestId`. If it names a Request other than the
+   original install's, stop.
+
+   Without either flag, the plan treats the App's own live record types as someone else's and leaves them out
+   of `owned_schemas`. Add `--resume-cleanup` when the temporary suite is still live. If the command
+   refuses, follow its `next`.
+5. **Push, propose, one new approval.** Members already live are part of the base, so do not declare them
+   as prerequisites. Push, Preview and propose the rest as in
+   [The person procedure](#the-person-procedure). When the template changed, the change overview names
+   both plugin versions.
+
+**Which commit to pass.** Use the schema commit bound to the original Request. If its `request_id` is
+null, its message must name this App and Request, and the Owner confirms the handoff. If no schema member
+of the install went live, the App created no record types, and a plain replan without either flag is correct.
+
+**After the automated install job.** The job never finishes a stopped install. It discards its own pending
+members and releases its claim, so you only claim in step 3. If another commit sits on top of its members,
+clear that commit before step 4.
+
+**A later Request for a partly installed App** follows step 4 too, with the original receipt or the
+original schema commit. With neither, stop and hand off.
 
 ## What a template may contain
 
