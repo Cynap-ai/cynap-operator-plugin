@@ -85,6 +85,9 @@ passing preview. Run `/cynap-preview <automation-id> <commit-sha>`; activation n
 with zero captured writes needs no further approval; every captured write is listed on the
 Changes page and must be approved there.
 
+A commit that only switches one automation off (`enabled: false`, nothing else changed against live) needs no preview,
+only the approval.
+
 `handler_unproven` means this exact handler bundle lacks a passing proof: run
 `/cynap-preview <automation-id> <commit-sha>`, then re-read status. A
 `preview_unavailable` refusal means preview admission is not open. The commit

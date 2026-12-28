@@ -22,7 +22,8 @@ attempt once. Do not start another attempt to check the original one's progress.
 `preview_not_found` means the attempt is not in this org or its verdict has expired.
 A gateway timeout, a 502 from the proxy or a 503 `auth_dependency_unavailable` during the poll
 says nothing about the attempt, so the poll keeps going through up to five of them in a row.
-Any pending commit can be previewed, not only the newest one. A `superseded` result names its reason
+Any pending commit can be previewed, not only the newest one. A commit that only switches one automation off
+(`enabled: false`) needs no preview: run `/cynap-activate`. A `superseded` result names its reason
 and prints the next step. `key_changed` means the commit is no longer on the accepted chain, its
 handler inputs changed, or your claim on the Request ended (released, lapsed or taken again) before
 the run started: run `/cynap-status`, then preview the automation at the pending commit that carries

@@ -17,6 +17,7 @@ names. Keep these details in private engineering records, not customer copy.
 
 Only `code_execution` handlers have a preview. Flow and deterministic modes have no preview.
 A worker handler with `capabilities: ["browser"]` previews like any other: it runs on data copies, the vendor session never enters the VM, and every write is captured and listed for approval at activation. Activation needs a passing `/cynap-preview`. Probation still applies after activation.
+A commit that only sets `enabled` to `false` on one live automation needs no preview; switching it on again does.
 A preview requires a committed fixture input file for the selected trigger;
 add that file before running `/cynap-preview <automation-id> <commit-sha>`.
 

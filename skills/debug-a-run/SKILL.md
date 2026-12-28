@@ -196,7 +196,7 @@ no other detail:
 
 | Code | Who acts | What to do next |
 |---|---|---|
-| `automation_disabled` | you | Enable the automation, push, and ask an Owner or an Admin to approve. |
+| `automation_disabled` | you | Enable the automation, push, pass the preview that switching on needs, and ask an Owner or an Admin to approve. |
 | `run_parameters_invalid` | you | The caller's input does not fit the action's parameters. Compare the call with `run_parameters`. |
 | `policy_invalid` | you | The call does not match the active action: it changed, or it was not called as an App action. Call it again as an App action. |
 | `approval_mismatch` | an Owner or an Admin | Approve the current commit again on the Changes page. |
@@ -245,6 +245,23 @@ sent**; the run's earlier requests may have been.
 | `SUPERCHAT_REQUEST_LIMIT_UNAVAILABLE`, `egress_request_limit_unavailable` | Cynap | The limit's store could not answer, so the call was refused. Retry after 30 s; report it to Cynap if it lasts more than a few minutes. |
 | `SUPERCHAT_REQUEST_ORG_INVALID`, `egress_request_org_invalid` | Cynap | The run carried no valid Org. Do not retry; report it to Cynap. |
 | `SUPERCHAT_HTTP_STEP_REFUSED` | you | A `deterministic` http step may not call the Superchat API. Use the Superchat tool step instead. |
+
+### Stop a failing automation
+
+A `code_execution` automation that keeps failing can be switched off without a preview.
+
+1. Pull, then set `enabled` to `false` in that automation's live config. Change nothing else.
+2. Commit that one file alone: no fix, no note, no second automation. Push it while no other waiting commit changes
+   the same automation.
+3. Run `/cynap-activate`. An Owner or an Admin approves it on the Changes page.
+
+After it is live every new run is refused. A run that has already started is not stopped. Events that arrive while it
+is off are not kept and are not replayed later.
+
+If the push still asks for a preview, the commit does more than switch the automation off, or the live version
+differs from your files, for example after a handler rollback. Ask an Owner to press Suspend instead.
+
+Switching it on again is a normal change: it needs a passing preview.
 
 ## 5. Queued work, read separately
 
