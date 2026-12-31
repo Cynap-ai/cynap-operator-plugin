@@ -1,0 +1,8 @@
+{
+  "channel": "webchat",
+  "slug": "lead-bot",
+  "entry_flow_id": "lead-bot",
+  "audience": "external",
+  "conversation_mode": "native",
+  "conversation_config_generation": "lead-bot-1"
+}

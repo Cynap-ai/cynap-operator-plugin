@@ -326,11 +326,24 @@ templates/<appId>/
   files/automations/handlers/<id>/config.json          mode code_execution, one manual trigger
   files/automations/handlers/<id>/preview-input.json   synthetic Preview input
   files/checks/<id>.check.json                         asserts over that automation's config.json only
+  merge/communication-bot.entry.json                   optional: one bot, added to communication/bots.json
+  files/communication/flows/<id>/flow.json             0 or 1 flow; the bot's entry_flow_id names it
+  files/config/commands/<command>[/<variant>].json     the App's commands
 ```
 
-Nothing else. No flows, bots, Actions with `irreversible_write` risk, rows or seed data. An
+Nothing else. No Actions with `irreversible_write` risk, rows or seed data. An
 automation is all four files or none. `solutions.entry.json.automations` lists exactly the
-handler folders. A Business Knowledge document the App needs (for example Bookkeeper's
+handler folders. In the same file, `flows`, `bots` and `owned_files` list exactly the flow, the bot
+slug and the command files. A flow id or bot slug is `<appId>` or starts with `<appId>-`. A command id starts with the App
+id with `-` written as `_`, for example `lead_bot_`. These files ride in the App commit. An Org that already has that
+flow id, bot slug or command id is refused with `merge_conflict`: the planner never edits an existing one.
+
+**An App with a website bot** (`lead-bot`) is not on the website when its Request is delivered. Ask the
+Owner for the facts its README lists. Commit its public documents under `context/public/<flow-id>/` as an
+ordinary change, before the Request is claimed or after it is delivered. Then follow
+`install-website-chat` from its binding file: that file is always a commit and an approval of its own.
+
+A Business Knowledge document the App needs (for example Bookkeeper's
 `context/bookkeeper_business_profile.md`) is never seeded: the README tells the Owner to save it
 in the Portal Business Knowledge editor, before the Request is claimed or after it is delivered.
 A save between steps moves the base, and the next guard refuses with `base_moved`.

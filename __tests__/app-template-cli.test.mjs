@@ -442,7 +442,7 @@ test('omits capability writes and preserves byte identity and owed rows across a
 
 test('handler templates own their schema and handlers, with no Record App', () => {
   const templates = readTemplates();
-  assert.deepEqual([...templates.keys()].sort(), ['bookkeeper', 'pipeline-crm', 'secretary']);
+  assert.deepEqual([...templates.keys()].sort(), ['bookkeeper', 'lead-bot', 'pipeline-crm', 'secretary']);
   for (const appId of ['bookkeeper', 'secretary']) {
     const files = templates.get(appId);
     const read = (path) => JSON.parse(Buffer.from(files.get(path)));
