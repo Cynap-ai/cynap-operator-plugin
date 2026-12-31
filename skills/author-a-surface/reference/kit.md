@@ -1311,7 +1311,7 @@ Interactive: yes.
 | `emptyText` | `string` | no |
 | `hasMore` | `boolean` | no |
 | `loadingMore` | `boolean` | no |
-| `attention` | `Readonly<Record<string, readonly { eventId: string; threadId: string; kind: 'new_conversation' \| 'new_message' \| 'closed_new_message' \| 'handoff_requested' \| 'assigned' \| 'member_released'; reasonCode: string \| null; count: number; latestA…` | no |
+| `attention` | `Readonly<Record<string, readonly { eventId: string; threadId: string; kind: 'new_conversation' \| 'new_message' \| 'closed_new_message' \| 'handoff_requested' \| 'assigned' \| 'member_released' \| 'follow_up_due'; reasonCode: string \| null; coun…` | no |
 | `extras` | `Readonly<Record<string, Readonly<{ contactVerified?: boolean \| undefined; windowState?: ReplyWindowState \| undefined; followUpDueAt?: string \| null \| undefined; }>>>` | no |
 | `now` | `number` | no |
 | `onSelect` | `(thread: { id: string; version: number; title: string; channel: string; lifecycle: 'open' \| 'closed'; ownerMode: 'unassigned' \| 'bot_owned' \| 'human_owned'; unreadCount: number; lastMessageAt: string; ownerLabel?: string \| null \| undefined…` | yes |
@@ -1352,7 +1352,7 @@ Interactive: yes.
 |---|---|---|
 | `thread` | `{ id: string; version: number; title: string; channel: string; lifecycle: 'open' \| 'closed'; ownerMode: 'unassigned' \| 'bot_owned' \| 'human_owned'; unreadCount: number; lastMessageAt: string; ownerLabel?: string \| null \| undefined; lastMes…` | yes |
 | `selected` | `boolean` | no |
-| `notices` | `readonly { eventId: string; threadId: string; kind: 'new_conversation' \| 'new_message' \| 'closed_new_message' \| 'handoff_requested' \| 'assigned' \| 'member_released'; reasonCode: string \| null; count: number; latestAt: string; }[]` | no |
+| `notices` | `readonly { eventId: string; threadId: string; kind: 'new_conversation' \| 'new_message' \| 'closed_new_message' \| 'handoff_requested' \| 'assigned' \| 'member_released' \| 'follow_up_due'; reasonCode: string \| null; count: number; latestAt: str…` | no |
 | `contactVerified` | `boolean` | no |
 | `windowState` | `'closed' \| 'open' \| 'unknown'` | no |
 | `followUpDueAt` | `string \| null` | no |
