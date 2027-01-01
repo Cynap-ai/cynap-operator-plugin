@@ -56,8 +56,8 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 
-@modelcontextprotocol/client 2.2.0
-@modelcontextprotocol/core 2.2.0
+@modelcontextprotocol/client 2.3.0
+@modelcontextprotocol/core 2.3.0
 @modelcontextprotocol/ext-apps 2.0.0 — Apache-2.0 and MIT (one shared licence file)
 Bundled in lib/fixture-host.generated.mjs.
 Source: https://github.com/modelcontextprotocol/typescript-sdk
