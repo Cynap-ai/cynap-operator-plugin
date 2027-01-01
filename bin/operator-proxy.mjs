@@ -3073,12 +3073,12 @@ export function createLifecycleServer({
         const outcome = await onDisconnect();
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(outcome), () => exitAfterResponse(outcome));
-      } catch (error) {
+      } catch {
         res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(
           JSON.stringify({
             stopped: false,
-            error: error instanceof Error ? error.message : String(error),
+            error: 'disconnect_failed',
           })
         );
       }
@@ -3542,8 +3542,8 @@ export function createProxyServer({
           orgSlug, mcpHost, tokenManager, pluginVersion, fetchImpl,
         });
         reply(result.status, result.body);
-      } catch (error) {
-        reply(502, { error: error instanceof Error ? error.message : 'preview_request_failed' });
+      } catch {
+        reply(502, { error: 'preview_request_failed' });
       }
       return;
     }
@@ -3577,9 +3577,8 @@ export function createProxyServer({
           mcp_url: `${mcpHost}${mcpPath}`,
         });
       } catch (error) {
-        reply(typeof error?.status === 'number' && error.status === 403 ? 403 : 400, {
-          error: error instanceof Error ? error.message : 'script_token_failed',
-        });
+        if (error?.status === 403) reply(403, { error: 'Script token request denied (403).' });
+        else reply(400, { error: 'script_token_failed' });
       }
       return;
     }
@@ -3805,11 +3804,11 @@ export function createProxyServer({
       }
       if (err instanceof ConsentError) {
         res.writeHead(UNAUTHORIZED_STATUS, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ error: err.code, outcome: err.outcome, message: err.message }));
+        res.end(JSON.stringify({ error: err.code, outcome: err.outcome, message: consentFailureMessage(err.outcome) }));
         return;
       }
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'proxy_error', message: err instanceof Error ? err.message : String(err) }));
+      res.end(JSON.stringify({ error: 'proxy_error', message: 'The operator proxy could not complete the request.' }));
     }
   });
 }
@@ -4248,7 +4247,7 @@ async function handleSessionEnd(req, res, ctx) {
     process.stderr.write(
       `[operator-proxy] /session-end upload failed (non-fatal): ${err instanceof Error ? err.message : err}\n`
     );
-    respond(200, { status: 'error', message: err instanceof Error ? err.message : String(err) });
+    respond(200, { status: 'error', message: 'The transcript could not be saved.' });
   }
 }
 
