@@ -539,8 +539,9 @@ declares `effect: { automation, key }`: the child automation whose green run pro
   automation with `session_providers`, or `http.*` with a non-GET method, floors at `money`.
 - **On an installed App, a riskier or wider action needs a new `id`.** An App is a Solution that carries an `app_id`.
   When a change gives an action a higher `risk`, or adds a tool to its `reaches`, give it a new `id`, keep the
-  `tool_name` if you want, drop the old `id` from the config, and update `role_templates[]`. Nobody holds the new
-  action until the Owner assigns the template again. Under the old `id` the publication is refused
+  `tool_name` if you want, drop the old `id` from the config, and update `role_templates[]`. A Member, Admin
+  or Viewer holds the new action only after an Owner turns it on with the switch on that person's row under
+  Settings, Access. Under the old `id` the publication is refused
   `APP_ACTION_SCOPE_RAISED` after activation, and every App action in the Org stops until a corrected commit
   publishes. Dropping an `id` and adding it back later is the same action. To bring back a dropped tool or a higher
   `risk`, give the action a new `id`; never re-commit the old files under the same `id`. A lower `risk`, fewer tools, new wording,

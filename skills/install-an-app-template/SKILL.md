@@ -454,8 +454,8 @@ and `reaches` with the installed config. If `risk` goes up or `reaches` gains a 
 a new `id` and drop the old one. Under the old `id` the publication is refused
 `APP_ACTION_SCOPE_RAISED` after activation, and every App action in the Org stops until a corrected
 commit publishes. To bring back a dropped tool or a higher `risk`, give the action a new `id`; never
-re-commit the old files under the same `id`. Members do not keep a raised action: tell the Owner on the Request to assign its
-role template again on the Access page. Any other fix keeps the `id` and its holders. The rule is in
+re-commit the old files under the same `id`. Members do not keep a raised action: tell the Owner on the Request to turn on
+the new action for each person who needs it, with the switch on that person's row under Settings, Access. Any other fix keeps the `id` and its holders. The rule is in
 `author-a-code-execution`, under "Declare Automation Actions".
 
 Removing a template with handlers has no tested procedure yet, and `remove` refuses it with
