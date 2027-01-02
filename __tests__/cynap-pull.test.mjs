@@ -286,6 +286,86 @@ test('pull: a refused fetch of one file writes NOTHING, not the files fetched be
   }
 });
 
+const PROXY_ERROR = { ok: false, status: 502, text: async () => JSON.stringify({ error: 'proxy_error' }) };
+
+/** A pull of two files whose reads of `tool` first go through `failures`, on a clock only the waits move. */
+async function pullThrough(tool, failures) {
+  const dir = scratchDir();
+  const answer = fakeFetch({
+    workspace_tree: twoFileTree,
+    workspace_get_file: ({ path }) => ({ ok: true, path, encoding: 'utf8', content: path === 'a.json' ? '{"a":1}' : '{"b":2}' }),
+  });
+  const seen = { waits: [], calls: 0, phases: [] };
+  let clock = 0;
+  const fetchImpl = async (url, init) => {
+    const { name, arguments: args } = JSON.parse(init.body).params;
+    if (name !== tool || (args.path && args.path !== 'b.json')) return answer(url, init);
+    seen.calls += 1;
+    const step = failures[seen.calls - 1];
+    if (step === undefined) return answer(url, init);
+    clock += step.tookMs ?? 0;
+    if (step instanceof Error) throw step;
+    return step;
+  };
+  try {
+    seen.result = await pull({ cwd: '/tmp/op/cynap-e2e', argv: ['--dir', dir], fetchImpl, onPhase: (phase) => seen.phases.push(phase),
+      now: () => clock, wait: async (ms) => { seen.waits.push(ms); clock += ms; } }).catch((error) => { seen.error = error; });
+    seen.files = listLocalFiles(dir);
+    return seen;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('pull: a dropped read is made again, and the pull completes', async () => {
+  const status = (code) => ({ ok: false, status: code, text: async () => '' });
+  const cut = new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } });
+  for (const tool of ['workspace_tree', 'workspace_get_file']) {
+    for (const failure of [PROXY_ERROR, status(429), status(502), status(503), status(504), cut]) {
+      const { result, calls, waits, phases } = await pullThrough(tool, [failure]);
+      assert.deepEqual(result?.written, ['a.json', 'b.json']);
+      assert.equal(calls, 2);
+      assert.deepEqual(waits, [500]);
+      assert.ok(phases.includes(`${tool} got no answer; trying again in 0.5s…`));
+    }
+  }
+});
+
+test('pull: an outage ends after four attempts with the first error, and nothing is written', async () => {
+  const { error, calls, waits, files } = await pullThrough('workspace_get_file',
+    [PROXY_ERROR, ...Array.from({ length: 9 }, () => ({ ok: false, status: 503, text: async () => '' }))]);
+  assert.equal(error?.reason, 'proxy_error');
+  assert.equal(calls, 4);
+  assert.deepEqual(waits, [500, 1500, 4000]);
+  assert.deepEqual(files, []);
+});
+
+test('pull: a read that already took 30 seconds is not made again', async () => {
+  const { error, calls } = await pullThrough('workspace_get_file', [{ ok: false, status: 504, text: async () => '', tookMs: 30_000 }]);
+  assert.equal(error?.reason, 'gateway_timeout');
+  assert.equal(calls, 1);
+});
+
+test('pull: a refusal is never made again, also when it follows a dropped read', async () => {
+  for (const code of [400, 401, 403, 404, 500]) {
+    const refusal = { ok: false, status: code, text: async () => '' };
+    assert.equal((await pullThrough('workspace_get_file', [refusal])).calls, 1, `HTTP ${code}`);
+    const { error, calls } = await pullThrough('workspace_get_file', [PROXY_ERROR, refusal]);
+    assert.equal(calls, 2);
+    assert.equal(error?.status, code);
+  }
+});
+
+test('retryRead: a tool that is not on the read-only list gets one attempt', async () => {
+  const { retryRead } = await import('../lib/read-retry.mjs');
+  for (const tool of ['workspace_commit', 'workspace_activate', 'workspace_discard_commit', 'a_new_tool']) {
+    let calls = 0;
+    const dropped = Object.assign(new Error('dropped'), { status: 502 });
+    await assert.rejects(retryRead(tool, async () => { calls += 1; throw dropped; }, { wait: async () => {} }), dropped);
+    assert.equal(calls, 1, tool);
+  }
+});
+
 test('pull: a symlinked .cynap/ directory refuses before any state is read or written', async () => {
   const dir = scratchDir();
   const outside = scratchDir();

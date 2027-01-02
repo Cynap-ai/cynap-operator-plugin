@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { proxyAbsence } from '../lib/activation-run-client.mjs';
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -360,6 +361,24 @@ test('a non-JSON error body never crashes the describe path', async () => {
       }),
     /gateway timed out \(HTTP 502\); the server may still have completed the call/
   );
+});
+
+test('a failure inside the local proxy is named as the proxy, not as a gateway timeout, and a wait still rides it out', async () => {
+  const read = (status, body) => mcpCall('http://127.0.0.1:8790/mcp', 'workspace_tree', {}, { fetchImpl: async () => errorResponse(status, body) });
+  await assert.rejects(() => read(502, { error: 'proxy_error', message: 'The operator proxy could not complete the request.' }), (error) => {
+    assert.equal(error.reason, 'proxy_error');
+    assert.equal(error.status, 502);
+    assert.match(error.message, /operator proxy on this computer could not complete the call \(HTTP 502\); the server may still have completed it/);
+    assert.doesNotMatch(error.message, /gateway/);
+    assert.equal(proxyAbsence(error), 'away');
+    return true;
+  });
+  await assert.rejects(() => read(504, { message: 'Endpoint request timed out' }), (error) => {
+    assert.equal(error.reason, 'gateway_timeout');
+    assert.match(error.message, /^the gateway timed out \(HTTP 504\)/);
+    assert.equal(proxyAbsence(error), 'away');
+    return true;
+  });
 });
 
 test('a bare 403 names the edge firewall and records a timestamp', async () => {

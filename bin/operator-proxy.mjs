@@ -3224,6 +3224,25 @@ export function createPreReadyMcp({ answerInitialize }) {
   };
 }
 
+/** An identifier-shaped value (an error class, a syscall code, a tool name), or null. Free text never passes. */
+const logIdentifier = (value) => (/^[A-Za-z][A-Za-z0-9_/]{0,63}$/.test(String(value ?? '')) ? String(value) : null);
+
+/**
+ * One log line for a forward that threw: what was called and which error it was. Only identifiers
+ * and a numeric status are printed. The message is left out because it can carry a URL or a token.
+ */
+export function forwardFailureLine(body, error) {
+  const fields = {
+    tool: logIdentifier(extractToolName(body)),
+    method: logIdentifier(extractMethod(body)),
+    error: logIdentifier(error?.name),
+    code: logIdentifier(error?.code),
+    status: Number.isInteger(error?.status) ? error.status : null,
+    cause: logIdentifier(error?.cause?.code) ?? logIdentifier(error?.cause?.name),
+  };
+  return `[operator-proxy] forward failed ${Object.entries(fields).map(([key, value]) => `${key}=${value ?? 'none'}`).join(' ')}\n`;
+}
+
 /** Publish the local control nonce only after this process owns the stable port. */
 export async function listenWithControlAuthority({
   server,
@@ -3602,8 +3621,9 @@ export function createProxyServer({
       return;
     }
 
+    let body = null;
     try {
-      const body = await readBody(req);
+      body = await readBody(req);
       const idempotent = isIdempotentRequest(body);
       const upstreamUrl = `${mcpHost}${mcpPath}`;
 
@@ -3807,6 +3827,7 @@ export function createProxyServer({
         res.end(JSON.stringify({ error: err.code, outcome: err.outcome, message: consentFailureMessage(err.outcome) }));
         return;
       }
+      process.stderr.write(forwardFailureLine(body, err));
       res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'proxy_error', message: 'The operator proxy could not complete the request.' }));
     }

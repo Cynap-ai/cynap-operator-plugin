@@ -27,6 +27,7 @@ import {
   writeFileAtomic,
   writeStateAtomic,
 } from '../lib/workspace-sync.mjs';
+import { retryRead } from '../lib/read-retry.mjs';
 import { threeWayDiff } from '../lib/workspace-diff.mjs';
 import { installTestingContext } from '../lib/testing-context.mjs';
 import { applyGlobalFlags } from '../lib/cli-globals.mjs';
@@ -51,7 +52,7 @@ function readLocalFileMap(dir) {
   return map;
 }
 
-export async function pull({ cwd = process.cwd(), argv = [], fetchImpl = fetch, onPhase = () => {} } = {}) {
+export async function pull({ cwd = process.cwd(), argv = [], fetchImpl = fetch, onPhase = () => {}, wait, now } = {}) {
   const args = parsePullArgs(argv);
   const org = resolveOrgSlug({ cwd });
   const proxyUrl = args.proxyUrl ?? `http://127.0.0.1:${stablePortForSlug(org)}/mcp`;
@@ -62,7 +63,7 @@ export async function pull({ cwd = process.cwd(), argv = [], fetchImpl = fetch, 
   const state = existing ?? { org, base: null, files: {} };
   assertConnectedOrg(state, org, dir);
 
-  const call = (name, callArgs) => mcpCall(proxyUrl, name, callArgs, { fetchImpl });
+  const call = (name, callArgs) => retryRead(name, () => mcpCall(proxyUrl, name, callArgs, { fetchImpl }), { onRetry: onPhase, wait, now });
 
   onPhase('reading accepted tip…');
   const tree = await call('workspace_tree', { commit: 'tip', include_hashes: true });
